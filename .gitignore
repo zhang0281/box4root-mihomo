@@ -1,0 +1,26 @@
+# Build artifacts
+dist/
+*.zip
+*.tar.gz
+
+# Sensitive runtime configs & credentials (NEVER commit!)
+webdav.conf
+config.yaml
+profile_source.yaml
+*.bak
+
+# Runtime binaries, logs & downloaded UI bundle
+box/bin/
+box/run/
+box/mihomo/ui/
+box/mihomo/*.mrs
+box/mihomo/*.mmdb
+box/mihomo/*.dat
+box/mihomo/cache.db
+module/webroot/zashboard/
+
+# OS / Editor
+.DS_Store
+.idea/
+.vscode/
+*.swp

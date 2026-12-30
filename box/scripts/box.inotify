@@ -1,0 +1,15 @@
+#!/system/bin/sh
+scripts=$(realpath "$0")
+scripts_dir=$(dirname "${scripts}")
+. "${scripts_dir}/box.config"
+
+events=$1
+monitor_file=$3
+
+if [ ! -f "${box_path}/manual" ] && [ "${monitor_file}" = "disable" ]; then
+  if [ "${events}" = "d" ]; then
+    "${scripts_dir}/box.ctl" start >> "${run_path}/run.log" 2>&1
+  elif [ "${events}" = "n" ]; then
+    "${scripts_dir}/box.ctl" stop >> "${run_path}/run.log" 2>&1
+  fi
+fi

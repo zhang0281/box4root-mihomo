@@ -1,0 +1,348 @@
+#!/system/bin/sh
+
+export PATH="/data/adb/ksu/bin:/data/adb/magisk:/data/adb/ap/bin:$PATH:/data/data/com.termux/files/usr/bin"
+
+scripts=$(realpath "$0")
+scripts_dir=$(dirname "${scripts}")
+
+. "${scripts_dir}/box.config"
+
+mark_id="16777216/16777216"
+table_id="2024"
+
+log() {
+  export TZ=Asia/Shanghai
+  now=$(date +"[%Y-%m-%d %H:%M:%S %Z]")
+  echo "${now} [$1]: $2"
+}
+
+ensure_fastfail_rule() {
+  if ! ip -6 rule show | grep -q "2001:4860:4864::/46"; then
+    ip -6 rule add pref 100 to 2001:4860:4864::/46 unreachable 2>/dev/null || true
+  fi
+}
+
+uid_list=""
+find_packages_uid() {
+  uid_list=""
+  if [ ${#packages_list[@]} -eq 0 ]; then
+    return 0
+  fi
+  users=$(ls /data/user 2>/dev/null | grep -E '^[0-9]+$' | tr '\n' ' ')
+  [ -z "${users}" ] && users="0"
+
+  pkg_spec=""
+  for item in "${packages_list[@]}"; do
+    pkg_spec="${pkg_spec}${item} "
+  done
+
+  uid_list=$(awk -v specs="${pkg_spec}" -v users="${users}" '
+    BEGIN {
+      nu = split(users, uarr, " ");
+      ns = split(specs, sarr, " ");
+      for (i = 1; i <= ns; i++) {
+        if (sarr[i] == "") continue;
+        if (index(sarr[i], ":") > 0) {
+          split(sarr[i], p, ":");
+          explicit[p[2]] = (explicit[p[2]] ? explicit[p[2]] " " : "") p[1];
+        } else {
+          allusers[sarr[i]] = 1;
+        }
+      }
+    }
+    {
+      pkg = $1; base = $2 + 0;
+      if (pkg in allusers) {
+        for (i = 1; i <= nu; i++) {
+          if (uarr[i] != "") seen[(uarr[i] + 0) * 100000 + base] = 1;
+        }
+      }
+      if (pkg in explicit) {
+        ne = split(explicit[pkg], earr, " ");
+        for (i = 1; i <= ne; i++) {
+          if (earr[i] != "") seen[(earr[i] + 0) * 100000 + base] = 1;
+        }
+      }
+    }
+    END {
+      for (u in seen) print u;
+    }
+  ' /data/system/packages.list | sort -n | tr '\n' ' ')
+}
+
+probe_user_group() {
+  if bin_pid=$(busybox pidof "${bin_name}" 2>/dev/null | awk '{print $1}') && [ -n "${bin_pid}" ]; then
+    box_user=$(stat -c %U "/proc/${bin_pid}")
+    box_group=$(stat -c %G "/proc/${bin_pid}")
+    return 0
+  else
+    box_user=$(echo "${box_user_group}" | awk -F ':' '{print $1}')
+    box_group=$(echo "${box_user_group}" | awk -F ':' '{print $2}')
+    return 1
+  fi
+}
+
+refresh_local_ip_chains() {
+  iptables -w 100 -t mangle -F LOCAL_IP_V4 2>/dev/null || true
+  ip -4 addr show | awk '/inet / {print $2}' | grep -vE "^127\.0\.0\.1/" | while read -r local_ipv4; do
+    [ -n "${local_ipv4}" ] && iptables -w 100 -t mangle -A LOCAL_IP_V4 -d "${local_ipv4}" -j RETURN 2>/dev/null || true
+  done
+
+  if [ "${ipv6}" = "enable" ]; then
+    ip6tables -w 100 -t mangle -F LOCAL_IP_V6 2>/dev/null || true
+    ip -6 addr show | awk '/inet6 / {print $2}' | grep -vE "^fe80|^::1/" | while read -r local_ipv6; do
+      [ -n "${local_ipv6}" ] && ip6tables -w 100 -t mangle -A LOCAL_IP_V6 -d "${local_ipv6}" -j RETURN 2>/dev/null || true
+    done
+  fi
+}
+
+start_tproxy() {
+  if [ "${is_v6}" = "1" ]; then
+    ip -6 rule del fwmark ${mark_id} table ${table_id} pref ${table_id} 2>/dev/null || true
+    ip -6 route flush table ${table_id} 2>/dev/null || true
+    ip -6 rule add fwmark ${mark_id} table ${table_id} pref ${table_id}
+    ip -6 route add local default dev lo table ${table_id}
+  else
+    ip rule del fwmark ${mark_id} table ${table_id} pref ${table_id} 2>/dev/null || true
+    ip route flush table ${table_id} 2>/dev/null || true
+    ip rule add fwmark ${mark_id} table ${table_id} pref ${table_id}
+    ip route add local default dev lo table ${table_id}
+  fi
+
+  ${iptables} -t mangle -N BOX_EXTERNAL 2>/dev/null || true
+  ${iptables} -t mangle -F BOX_EXTERNAL
+
+  # Skip DNS in mangle when using nat REDIRECT to mihomo dns.listen
+  if [ "${mihome_dns_forward}" = "true" ]; then
+    ${iptables} -t mangle -A BOX_EXTERNAL -p tcp --dport 53 -j RETURN
+    ${iptables} -t mangle -A BOX_EXTERNAL -p udp --dport 53 -j RETURN
+  else
+    ${iptables} -t mangle -A BOX_EXTERNAL -p tcp --dport 53 -j TPROXY --on-port ${tproxy_port} --tproxy-mark ${mark_id}
+    ${iptables} -t mangle -A BOX_EXTERNAL -p udp --dport 53 -j TPROXY --on-port ${tproxy_port} --tproxy-mark ${mark_id}
+  fi
+
+  # Bypass intranet + dynamic local subnets (ensures LAN P2P direct)
+  if [ "${is_v6}" = "1" ]; then
+    for subnet6 in "${intranet6[@]}"; do
+      ${iptables} -t mangle -A BOX_EXTERNAL -d "${subnet6}" -j RETURN
+    done
+    ${iptables} -t mangle -N LOCAL_IP_V6 2>/dev/null || true
+    ${iptables} -t mangle -A BOX_EXTERNAL -j LOCAL_IP_V6
+  else
+    for subnet in "${intranet[@]}"; do
+      ${iptables} -t mangle -A BOX_EXTERNAL -d "${subnet}" -j RETURN
+    done
+    ${iptables} -t mangle -N LOCAL_IP_V4 2>/dev/null || true
+    ${iptables} -t mangle -A BOX_EXTERNAL -j LOCAL_IP_V4
+  fi
+
+  # TProxy loopback-rerouted local packets
+  ${iptables} -t mangle -A BOX_EXTERNAL -p tcp -i lo -j TPROXY --on-port ${tproxy_port} --tproxy-mark ${mark_id}
+  ${iptables} -t mangle -A BOX_EXTERNAL -p udp -i lo -j TPROXY --on-port ${tproxy_port} --tproxy-mark ${mark_id}
+
+  # Hotspot / tethered interfaces (wlan0 client is NOT in ap_list)
+  for ap in "${ap_list[@]}"; do
+    [ -n "${ap}" ] || continue
+    ${iptables} -t mangle -A BOX_EXTERNAL -p tcp -i "${ap}" -j TPROXY --on-port ${tproxy_port} --tproxy-mark ${mark_id}
+    ${iptables} -t mangle -A BOX_EXTERNAL -p udp -i "${ap}" -j TPROXY --on-port ${tproxy_port} --tproxy-mark ${mark_id}
+  done
+
+  ${iptables} -t mangle -I PREROUTING -j BOX_EXTERNAL
+
+  # --- OUTPUT chain (BOX_LOCAL) ---
+  ${iptables} -t mangle -N BOX_LOCAL 2>/dev/null || true
+  ${iptables} -t mangle -F BOX_LOCAL
+
+  # Bypass Mihomo core by owner (root:net_admin prevents routing loops cleanly without fwmark conflicts)
+  ${iptables} -t mangle -A BOX_LOCAL -m owner --uid-owner ${box_user} --gid-owner ${box_group} -j RETURN
+
+  # Bypass ignored interfaces (tailscale0, easytier0, tun+, wg+)
+  for ignore in "${ignore_out_list[@]}"; do
+    [ -n "${ignore}" ] && ${iptables} -t mangle -A BOX_LOCAL -o "${ignore}" -j RETURN
+  done
+
+  # Skip DNS in mangle when using nat REDIRECT
+  if [ "${mihome_dns_forward}" = "true" ]; then
+    ${iptables} -t mangle -A BOX_LOCAL -p tcp --dport 53 -j RETURN
+    ${iptables} -t mangle -A BOX_LOCAL -p udp --dport 53 -j RETURN
+  else
+    ${iptables} -t mangle -A BOX_LOCAL -p tcp --dport 53 -j MARK --set-xmark ${mark_id}
+    ${iptables} -t mangle -A BOX_LOCAL -p udp --dport 53 -j MARK --set-xmark ${mark_id}
+  fi
+
+  # Bypass intranet + dynamic local subnets
+  if [ "${is_v6}" = "1" ]; then
+    for subnet6 in "${intranet6[@]}"; do
+      ${iptables} -t mangle -A BOX_LOCAL -d "${subnet6}" -j RETURN
+    done
+    ${iptables} -t mangle -A BOX_LOCAL -j LOCAL_IP_V6
+  else
+    for subnet in "${intranet[@]}"; do
+      ${iptables} -t mangle -A BOX_LOCAL -d "${subnet}" -j RETURN
+    done
+    ${iptables} -t mangle -A BOX_LOCAL -j LOCAL_IP_V4
+  fi
+
+  if [ "${proxy_mode}" = "blacklist" ]; then
+    for appid in ${uid_list}; do
+      ${iptables} -t mangle -A BOX_LOCAL -m owner --uid-owner ${appid} -j RETURN
+    done
+    for gid in "${gid_list[@]}"; do
+      [ -n "${gid}" ] && ${iptables} -t mangle -A BOX_LOCAL -m owner --gid-owner ${gid} -j RETURN
+    done
+    ${iptables} -t mangle -A BOX_LOCAL -p tcp -j MARK --set-xmark ${mark_id}
+    ${iptables} -t mangle -A BOX_LOCAL -p udp -j MARK --set-xmark ${mark_id}
+  elif [ "${proxy_mode}" = "whitelist" ]; then
+    for appid in ${uid_list}; do
+      ${iptables} -t mangle -A BOX_LOCAL -p tcp -m owner --uid-owner ${appid} -j MARK --set-xmark ${mark_id}
+      ${iptables} -t mangle -A BOX_LOCAL -p udp -m owner --uid-owner ${appid} -j MARK --set-xmark ${mark_id}
+    done
+    ${iptables} -t mangle -A BOX_LOCAL -p tcp -m owner --uid-owner 0 -j MARK --set-xmark ${mark_id}
+    ${iptables} -t mangle -A BOX_LOCAL -p udp -m owner --uid-owner 0 -j MARK --set-xmark ${mark_id}
+    ${iptables} -t mangle -A BOX_LOCAL -p tcp -m owner --uid-owner 1052 -j MARK --set-xmark ${mark_id}
+    ${iptables} -t mangle -A BOX_LOCAL -p udp -m owner --uid-owner 1052 -j MARK --set-xmark ${mark_id}
+  else
+    ${iptables} -t mangle -A BOX_LOCAL -p tcp -j MARK --set-xmark ${mark_id}
+    ${iptables} -t mangle -A BOX_LOCAL -p udp -j MARK --set-xmark ${mark_id}
+  fi
+
+  ${iptables} -t mangle -I OUTPUT -j BOX_LOCAL
+
+  # TCP socket optimization
+  ${iptables} -t mangle -N DIVERT 2>/dev/null || true
+  ${iptables} -t mangle -F DIVERT
+  ${iptables} -t mangle -A DIVERT -j MARK --set-xmark ${mark_id}
+  ${iptables} -t mangle -A DIVERT -j ACCEPT
+  ${iptables} -t mangle -I PREROUTING -p tcp -m socket -j DIVERT
+
+  # Loopback guard on tproxy_port
+  if [ "${is_v6}" = "1" ]; then
+    ${iptables} -A OUTPUT -d ::1 -p tcp -m owner --uid-owner ${box_user} --gid-owner ${box_group} --dport ${tproxy_port} -j REJECT
+  else
+    ${iptables} -A OUTPUT -d 127.0.0.1 -p tcp -m owner --uid-owner ${box_user} --gid-owner ${box_group} --dport ${tproxy_port} -j REJECT
+  fi
+
+  # DNS hijack via nat REDIRECT (IPv4 + IPv6)
+  if [ "${mihome_dns_forward}" = "true" ]; then
+    if ${iptables} -t nat -L -n >/dev/null 2>&1; then
+      ${iptables} -t nat -N CLASH_DNS_EXTERNAL 2>/dev/null || true
+      ${iptables} -t nat -F CLASH_DNS_EXTERNAL
+      ${iptables} -t nat -A CLASH_DNS_EXTERNAL -p udp --dport 53 -j REDIRECT --to-ports ${clash_dns_port}
+      ${iptables} -t nat -A CLASH_DNS_EXTERNAL -p tcp --dport 53 -j REDIRECT --to-ports ${clash_dns_port}
+      ${iptables} -t nat -I PREROUTING -j CLASH_DNS_EXTERNAL
+
+      ${iptables} -t nat -N CLASH_DNS_LOCAL 2>/dev/null || true
+      ${iptables} -t nat -F CLASH_DNS_LOCAL
+      ${iptables} -t nat -A CLASH_DNS_LOCAL -m owner --uid-owner ${box_user} --gid-owner ${box_group} -j RETURN
+      if [ "${proxy_mode}" = "blacklist" ]; then
+        for appid in ${uid_list}; do
+          ${iptables} -t nat -A CLASH_DNS_LOCAL -m owner --uid-owner ${appid} -j RETURN
+        done
+      fi
+      ${iptables} -t nat -A CLASH_DNS_LOCAL -p udp --dport 53 -j REDIRECT --to-ports ${clash_dns_port}
+      ${iptables} -t nat -A CLASH_DNS_LOCAL -p tcp --dport 53 -j REDIRECT --to-ports ${clash_dns_port}
+      ${iptables} -t nat -I OUTPUT -j CLASH_DNS_LOCAL
+    fi
+  fi
+}
+
+stop_tproxy_family() {
+  if [ "${is_v6}" = "1" ]; then
+    ip -6 rule del fwmark ${mark_id} table ${table_id} pref ${table_id} 2>/dev/null || true
+    ip -6 route flush table ${table_id} 2>/dev/null || true
+  else
+    ip rule del fwmark ${mark_id} table ${table_id} pref ${table_id} 2>/dev/null || true
+    ip route flush table ${table_id} 2>/dev/null || true
+  fi
+
+  while ${iptables} -t mangle -D PREROUTING -j BOX_EXTERNAL 2>/dev/null; do :; done
+  while ${iptables} -t mangle -D PREROUTING -p tcp -m socket -j DIVERT 2>/dev/null; do :; done
+  while ${iptables} -t mangle -D OUTPUT -j BOX_LOCAL 2>/dev/null; do :; done
+
+  ${iptables} -t mangle -F BOX_EXTERNAL 2>/dev/null || true
+  ${iptables} -t mangle -X BOX_EXTERNAL 2>/dev/null || true
+  ${iptables} -t mangle -F BOX_LOCAL 2>/dev/null || true
+  ${iptables} -t mangle -X BOX_LOCAL 2>/dev/null || true
+  ${iptables} -t mangle -F DIVERT 2>/dev/null || true
+  ${iptables} -t mangle -X DIVERT 2>/dev/null || true
+
+  if [ "${is_v6}" = "1" ]; then
+    ${iptables} -t mangle -F LOCAL_IP_V6 2>/dev/null || true
+    ${iptables} -t mangle -X LOCAL_IP_V6 2>/dev/null || true
+    while ${iptables} -D OUTPUT -d ::1 -p tcp -m owner --uid-owner 0 --gid-owner 3005 --dport ${tproxy_port} -j REJECT 2>/dev/null; do :; done
+  else
+    ${iptables} -t mangle -F LOCAL_IP_V4 2>/dev/null || true
+    ${iptables} -t mangle -X LOCAL_IP_V4 2>/dev/null || true
+    while ${iptables} -D OUTPUT -d 127.0.0.1 -p tcp -m owner --uid-owner 0 --gid-owner 3005 --dport ${tproxy_port} -j REJECT 2>/dev/null; do :; done
+  fi
+
+  if ${iptables} -t nat -L -n >/dev/null 2>&1; then
+    while ${iptables} -t nat -D PREROUTING -j CLASH_DNS_EXTERNAL 2>/dev/null; do :; done
+    while ${iptables} -t nat -D OUTPUT -j CLASH_DNS_LOCAL 2>/dev/null; do :; done
+    ${iptables} -t nat -F CLASH_DNS_EXTERNAL 2>/dev/null || true
+    ${iptables} -t nat -X CLASH_DNS_EXTERNAL 2>/dev/null || true
+    ${iptables} -t nat -F CLASH_DNS_LOCAL 2>/dev/null || true
+    ${iptables} -t nat -X CLASH_DNS_LOCAL 2>/dev/null || true
+  fi
+}
+
+stop_all() {
+  is_v6="0"; iptables="iptables -w 100"; stop_tproxy_family
+  is_v6="1"; iptables="ip6tables -w 100"; stop_tproxy_family
+}
+
+enable_all() {
+  stop_all
+  if [ "${proxy_mode}" = "core" ]; then
+    log Info "proxy_mode=core, transparent proxy rules disabled."
+    return 0
+  fi
+  if ! probe_user_group; then
+    log Error "${bin_name} core is not running; cannot enable TProxy."
+    return 1
+  fi
+  find_packages_uid
+  ensure_fastfail_rule
+
+  is_v6="0"; iptables="iptables -w 100"
+  start_tproxy || { log Error "IPv4 TProxy failed"; stop_all; return 1; }
+
+  if [ "${ipv6}" = "enable" ]; then
+    is_v6="1"; iptables="ip6tables -w 100"
+    start_tproxy || { log Error "IPv6 TProxy failed"; stop_all; return 1; }
+  fi
+
+  refresh_local_ip_chains
+  uid_cnt=$(echo "${uid_list}" | wc -w)
+  log Info "TProxy enabled (IPv4+IPv6=${ipv6}, mode=${proxy_mode}, pkgs=${#packages_list[@]}, uids=${uid_cnt})."
+}
+
+case "$1" in
+  enable)
+    enable_all
+    ;;
+  disable)
+    stop_all
+    log Warn "TProxy rules cleaned up."
+    ;;
+  renew)
+    enable_all
+    ;;
+  refresh_ip)
+    refresh_local_ip_chains
+    ensure_fastfail_rule
+    ;;
+  status)
+    if iptables -w 100 -t mangle -L BOX_LOCAL -n >/dev/null 2>&1; then
+      echo "enabled"
+      exit 0
+    else
+      echo "disabled"
+      exit 1
+    fi
+    ;;
+  *)
+    log Error "usage: $0 {enable|disable|renew|refresh_ip|status}"
+    exit 1
+    ;;
+esac

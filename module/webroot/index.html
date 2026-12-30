@@ -1,0 +1,1766 @@
+<!doctype html>
+<html lang="zh-CN" class="mdui-theme-dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Box4Root · Mihomo + Zashboard</title>
+  <script>
+    // Apply saved theme before first paint (default: dark)
+    (function () {
+      var saved = "dark";
+      try {
+        var v = localStorage.getItem("box4root_theme");
+        if (v === "dark" || v === "light" || v === "auto") saved = v;
+      } catch (e) {}
+      document.documentElement.className = "mdui-theme-" + saved;
+    })();
+  </script>
+  <link rel="stylesheet" href="./vendor/mdui/mdui.css" />
+  <script src="./vendor/mdui/mdui.global.js"></script>
+  <style>
+    :root,
+    html.mdui-theme-light {
+      --s1: 4px;
+      --s2: 8px;
+      --s3: 12px;
+      --s4: 16px;
+      --s5: 24px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --radius-xl: 20px;
+      --ease: cubic-bezier(0.2, 0, 0, 1);
+      --t-fast: 150ms;
+
+      /* Semantic status palette (light, >= 4.5:1 contrast) */
+      --ok-bg: #dcfce7;
+      --ok-fg: #14532d;
+      --ok-dot: #16a34a;
+      --warn-bg: #fef3c7;
+      --warn-fg: #78350f;
+      --warn-dot: #d97706;
+      --err-bg: #fee2e2;
+      --err-fg: #7f1d1d;
+      --err-dot: #dc2626;
+      --info-bg: #dbeafe;
+      --info-fg: #1e3a8a;
+      --hairline: rgba(15, 23, 42, 0.08);
+    }
+    html.mdui-theme-dark {
+      --ok-bg: rgba(34, 197, 94, 0.16);
+      --ok-fg: #86efac;
+      --ok-dot: #22c55e;
+      --warn-bg: rgba(245, 158, 11, 0.18);
+      --warn-fg: #fcd34d;
+      --warn-dot: #f59e0b;
+      --err-bg: rgba(239, 68, 68, 0.18);
+      --err-fg: #fca5a5;
+      --err-dot: #ef4444;
+      --info-bg: rgba(56, 189, 248, 0.18);
+      --info-fg: #7dd3fc;
+      --hairline: rgba(255, 255, 255, 0.09);
+    }
+    @media (prefers-color-scheme: dark) {
+      html.mdui-theme-auto {
+        --ok-bg: rgba(34, 197, 94, 0.16);
+        --ok-fg: #86efac;
+        --ok-dot: #22c55e;
+        --warn-bg: rgba(245, 158, 11, 0.18);
+        --warn-fg: #fcd34d;
+        --warn-dot: #f59e0b;
+        --err-bg: rgba(239, 68, 68, 0.18);
+        --err-fg: #fca5a5;
+        --err-dot: #ef4444;
+        --info-bg: rgba(56, 189, 248, 0.18);
+        --info-fg: #7dd3fc;
+        --hairline: rgba(255, 255, 255, 0.09);
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+      }
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background-color: rgb(var(--mdui-color-surface));
+      color: rgb(var(--mdui-color-on-surface));
+      font-family: -apple-system, BlinkMacSystemFont, "MiSans", "PingFang SC", "Segoe UI", Roboto, sans-serif;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .tabular { font-variant-numeric: tabular-nums; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+    /* Top M3 Navigation Bar */
+    .app-header {
+      padding-top: env(safe-area-inset-top, 0px);
+      background-color: rgb(var(--mdui-color-surface-container));
+      border-bottom: 1px solid var(--hairline);
+      flex-shrink: 0;
+      z-index: 20;
+    }
+    .header-inner {
+      height: 54px;
+      padding: 0 var(--s3);
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: var(--s2);
+    }
+    .status-chip {
+      justify-self: start;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 36px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 0;
+      background: var(--ok-bg);
+      color: var(--ok-fg);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      max-width: 112px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      transition: opacity var(--t-fast) var(--ease);
+    }
+    .status-chip.state-partial { background: var(--warn-bg); color: var(--warn-fg); }
+    .status-chip.state-off { background: var(--err-bg); color: var(--err-fg); }
+    .status-dot {
+      width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+      background: currentColor;
+    }
+    .nav-seg {
+      justify-self: center;
+      --shape-corner: 999px;
+    }
+    .nav-seg mdui-segmented-button {
+      min-width: 88px;
+      height: 36px;
+      font-size: 13px;
+    }
+    .upd-badge-dot {
+      display: none;
+      width: 7px; height: 7px; border-radius: 50%;
+      background: var(--err-dot);
+      margin-left: 4px;
+      vertical-align: middle;
+    }
+    .upd-badge-dot.show { display: inline-block; }
+    .header-right {
+      justify-self: end;
+      display: flex;
+      align-items: center;
+    }
+    .icon-svg {
+      width: 20px; height: 20px; display: block; fill: currentColor; flex-shrink: 0;
+    }
+    .icon-sm { width: 16px; height: 16px; }
+
+    /* Immersive mode */
+    body.immersive .app-header { display: none; }
+    .immersive-pill {
+      display: none;
+      position: fixed;
+      top: calc(env(safe-area-inset-top, 0px) + 8px);
+      right: 10px;
+      z-index: 30;
+      min-height: 36px;
+      padding: 0 12px;
+      border-radius: 999px;
+      border: 1px solid var(--hairline);
+      background-color: rgb(var(--mdui-color-surface-container-high));
+      color: rgb(var(--mdui-color-on-surface));
+      font-size: 12px;
+      font-weight: 600;
+      align-items: center;
+      gap: 6px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+      cursor: pointer;
+    }
+    body.immersive .immersive-pill { display: inline-flex; }
+
+    /* Main Content Views */
+    .views {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      min-height: 0;
+      overflow: hidden;
+    }
+    .view {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      visibility: hidden;
+      pointer-events: none;
+      z-index: 0;
+    }
+    .view.active {
+      visibility: visible;
+      pointer-events: auto;
+      z-index: 1;
+    }
+
+    /* View 1: Zashboard Panel */
+    #zb {
+      width: 100%;
+      height: 100%;
+      border: 0;
+      display: block;
+      background-color: rgb(var(--mdui-color-surface));
+    }
+    .empty-overlay {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: var(--s5);
+      background-color: rgb(var(--mdui-color-surface));
+      z-index: 10;
+    }
+    .empty-overlay.show { display: flex; }
+    .empty-card {
+      width: 100%;
+      max-width: 340px;
+      padding: var(--s5);
+      border-radius: var(--radius-xl);
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: var(--s3);
+    }
+    .empty-icon {
+      width: 56px; height: 56px; border-radius: 50%;
+      background: var(--err-bg); color: var(--err-fg);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .empty-card h2 { font-size: 18px; font-weight: 600; margin: 0; }
+    .empty-card p {
+      font-size: 14px; line-height: 1.5; margin: 0;
+      color: rgb(var(--mdui-color-on-surface-variant));
+    }
+    .empty-actions {
+      display: flex; gap: var(--s2); margin-top: var(--s2); width: 100%;
+    }
+    .empty-actions mdui-button { flex: 1; }
+
+    /* View 2: Native Material 3 Control Center */
+    .control-scroll {
+      flex: 1;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: var(--s4) var(--s4) calc(env(safe-area-inset-bottom, 0px) + 28px);
+    }
+    .control-container {
+      max-width: 600px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: var(--s4);
+    }
+
+    /* Hero Status Card */
+    .hero-card {
+      width: 100%;
+      padding: var(--s4);
+      border-radius: var(--radius-xl);
+      display: flex;
+      flex-direction: column;
+      gap: var(--s4);
+    }
+    .hero-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--s3);
+    }
+    .hero-left {
+      display: flex;
+      align-items: center;
+      gap: var(--s3);
+      min-width: 0;
+    }
+    .hero-icon-wrap {
+      width: 44px; height: 44px; border-radius: 14px; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      background: var(--ok-bg); color: var(--ok-fg);
+    }
+    .hero-icon-wrap.state-partial { background: var(--warn-bg); color: var(--warn-fg); }
+    .hero-icon-wrap.state-off { background: var(--err-bg); color: var(--err-fg); }
+    .hero-titles { min-width: 0; }
+    .hero-title {
+      font-size: 16px; font-weight: 600; line-height: 1.25;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .hero-sub {
+      font-size: 12px; margin-top: 2px;
+      color: rgb(var(--mdui-color-on-surface-variant));
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: var(--s2);
+    }
+    .metric-box {
+      background-color: rgb(var(--mdui-color-surface));
+      border: 1px solid var(--hairline);
+      border-radius: var(--radius-md);
+      padding: 10px var(--s3);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+    .metric-label {
+      font-size: 11px;
+      color: rgb(var(--mdui-color-on-surface-variant));
+    }
+    .metric-val {
+      font-size: 14px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .hero-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: var(--s2);
+    }
+
+    /* Section Groups */
+    .section-group {
+      display: flex;
+      flex-direction: column;
+      gap: var(--s2);
+    }
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 var(--s1);
+      min-height: 32px;
+    }
+    .section-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: rgb(var(--mdui-color-primary));
+      letter-spacing: 0.01em;
+    }
+    .list-card {
+      width: 100%;
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+    }
+    .list-card mdui-list { padding: 4px 0; }
+
+    /* Theme Picker Row */
+    .theme-row {
+      padding: 12px var(--s4) 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .theme-row-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: var(--s2);
+    }
+    .theme-row-title { font-size: 15px; font-weight: 500; }
+    .theme-row-sub {
+      font-size: 12px;
+      color: rgb(var(--mdui-color-on-surface-variant));
+    }
+
+    /* Update Center Rows */
+    .upd-row {
+      padding: 14px var(--s4);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .upd-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: var(--s2);
+    }
+    .upd-meta { min-width: 0; flex: 1; }
+    .upd-name {
+      font-size: 15px;
+      font-weight: 600;
+      line-height: 1.3;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .upd-desc {
+      font-size: 12px;
+      margin-top: 3px;
+      color: rgb(var(--mdui-color-on-surface-variant));
+      line-height: 1.4;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 1.4;
+      flex-shrink: 0;
+    }
+    .pill-ok { background: var(--ok-bg); color: var(--ok-fg); }
+    .pill-new { background: var(--info-bg); color: var(--info-fg); }
+    .pill-warn { background: var(--warn-bg); color: var(--warn-fg); }
+    .pill-err { background: var(--err-bg); color: var(--err-fg); }
+    .pill-neutral {
+      background-color: rgb(var(--mdui-color-surface-container-highest));
+      color: rgb(var(--mdui-color-on-surface-variant));
+    }
+    .upd-controls {
+      display: flex;
+      align-items: center;
+      gap: var(--s2);
+      flex-wrap: wrap;
+    }
+    .upd-progress-wrap {
+      display: none;
+      padding: 0 var(--s4) var(--s3);
+      flex-direction: column;
+      gap: 6px;
+    }
+    .upd-progress-wrap.show { display: flex; }
+    .upd-receipt {
+      font-size: 12px;
+      line-height: 1.45;
+      color: rgb(var(--mdui-color-on-surface-variant));
+      background-color: rgb(var(--mdui-color-surface-container-low));
+      border-radius: var(--radius-md);
+      padding: 8px 12px;
+      word-break: break-word;
+    }
+
+    /* Dialog Mobile Adaptation & Inner Layouts */
+    mdui-dialog {
+      padding: 16px;
+    }
+    mdui-dialog::part(panel) {
+      width: 100%;
+      max-width: 420px;
+      padding: 20px;
+    }
+    mdui-dialog::part(body) {
+      overflow-x: hidden;
+    }
+    mdui-dialog::part(headline) {
+      font-size: 19px;
+      line-height: 1.3;
+    }
+    mdui-dialog::part(action) {
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .dialog-form {
+      display: flex;
+      flex-direction: column;
+      gap: var(--s3);
+      width: 100%;
+      min-width: 0;
+    }
+    .dialog-form mdui-text-field {
+      width: 100%;
+    }
+    .dialog-hint {
+      font-size: 12px;
+      line-height: 1.5;
+      color: rgb(var(--mdui-color-on-surface-variant));
+      margin: 0;
+    }
+    .pass-banner {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 8px 10px;
+      border-radius: var(--radius-md);
+      background-color: rgb(var(--mdui-color-surface-container-low));
+      border: 1px solid var(--hairline);
+      font-size: 12px;
+      color: rgb(var(--mdui-color-on-surface-variant));
+    }
+    .pkg-summary-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      font-size: 12px;
+    }
+    .pkg-list-box {
+      max-height: 50dvh;
+      overflow-y: auto;
+      border: 1px solid var(--hairline);
+      border-radius: var(--radius-md);
+      background-color: rgb(var(--mdui-color-surface-container-lowest));
+    }
+    .pkg-item {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--hairline);
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .pkg-item:last-child { border-bottom: 0; }
+    .pkg-item.is-missing { opacity: 0.72; }
+    .pkg-item-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .pkg-label {
+      font-size: 14px;
+      font-weight: 600;
+      color: rgb(var(--mdui-color-on-surface));
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .pkg-badges {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .pkg-id {
+      font-size: 11px;
+      color: rgb(var(--mdui-color-on-surface-variant));
+      word-break: break-all;
+    }
+    .log-viewer {
+      margin: 0;
+      max-height: 48dvh;
+      overflow-x: hidden;
+      overflow-y: auto;
+      padding: 10px 12px;
+      border-radius: var(--radius-md);
+      background-color: rgb(var(--mdui-color-surface-container-lowest));
+      border: 1px solid var(--hairline);
+      font-size: 11px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
+      overflow-wrap: anywhere;
+      color: rgb(var(--mdui-color-on-surface));
+    }
+    .log-export-receipt {
+      display: none;
+      padding: 8px 10px;
+      border-radius: var(--radius-md);
+      font-size: 12px;
+      line-height: 1.45;
+      word-break: break-word;
+      overflow-wrap: anywhere;
+    }
+    .log-export-receipt.show { display: block; }
+    .log-export-receipt.ok { background: var(--ok-bg); color: var(--ok-fg); }
+    .log-export-receipt.err { background: var(--err-bg); color: var(--err-fg); }
+    .danger-btn {
+      --mdui-color-primary: var(--mdui-color-error);
+    }
+  </style>
+</head>
+<body>
+  <!-- Top Bar -->
+  <header class="app-header">
+    <div class="header-inner">
+      <button id="headerStatusBtn" class="status-chip" type="button" onclick="switchTab('control')" aria-label="查看代理运行状态">
+        <span class="status-dot"></span>
+        <span id="headerStatusText">读取中</span>
+      </button>
+
+      <mdui-segmented-button-group id="mainNav" class="nav-seg" selects="single" value="panel">
+        <mdui-segmented-button value="panel">面板</mdui-segmented-button>
+        <mdui-segmented-button value="control">
+          控制台<span id="navUpdDot" class="upd-badge-dot" aria-label="有可用更新"></span>
+        </mdui-segmented-button>
+      </mdui-segmented-button-group>
+
+      <div class="header-right">
+        <mdui-button-icon id="btnHeaderAction" onclick="onHeaderRightAction()" aria-label="折叠顶栏">
+          <svg id="headerActionIcon" class="icon-svg" viewBox="0 0 24 24"><path d="M7.41 15.41 12 10.83l4.59 4.58L18 14l-6-6-6 6z"/></svg>
+        </mdui-button-icon>
+      </div>
+    </div>
+  </header>
+
+  <!-- Floating Pill when Immersive -->
+  <button class="immersive-pill" type="button" onclick="setImmersive(false)" aria-label="展开顶栏">
+    <span id="pillDot" class="status-dot" style="color: var(--ok-dot);"></span>
+    <span>Box4Root</span>
+    <svg class="icon-svg icon-sm" viewBox="0 0 24 24"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg>
+  </button>
+
+  <!-- Two Primary Views -->
+  <main class="views">
+    <!-- View 1: Zashboard Panel -->
+    <section id="view-panel" class="view active" aria-label="Zashboard 面板">
+      <iframe id="zb" title="Zashboard 代理控制台" allow="clipboard-read; clipboard-write"></iframe>
+      <div id="stoppedOverlay" class="empty-overlay">
+        <mdui-card variant="filled" class="empty-card">
+          <div class="empty-icon">
+            <svg class="icon-svg" style="width:28px;height:28px;" viewBox="0 0 24 24"><path d="M13 3h-2v10h2V3zm4.83 2.17-1.42 1.42A6.92 6.92 0 0 1 19 12c0 3.87-3.13 7-7 7s-7-3.13-7-7c0-2.05.88-3.9 2.29-5.19L5.88 5.4A8.932 8.932 0 0 0 3 12a9 9 0 0 0 18 0c0-2.74-1.23-5.18-3.17-6.83z"/></svg>
+          </div>
+          <h2>透明代理已停止</h2>
+          <p>启动 Mihomo TProxy 透明代理后，将自动载入 Zashboard 面板管理节点与连接。</p>
+          <div class="empty-actions">
+            <mdui-button variant="filled" id="btnStartEmpty" onclick="setServiceRunning(true)">启动代理</mdui-button>
+            <mdui-button variant="tonal" onclick="switchTab('control')">进入控制台</mdui-button>
+          </div>
+        </mdui-card>
+      </div>
+    </section>
+
+    <!-- View 2: Native Material 3 Control Center -->
+    <section id="view-control" class="view" aria-label="Box4Root 控制台">
+      <div class="control-scroll">
+        <div class="control-container">
+
+          <!-- Card 1: Hero Status & Master Switch -->
+          <mdui-card variant="filled" class="hero-card">
+            <div class="hero-top">
+              <div class="hero-left">
+                <div id="heroIconWrap" class="hero-icon-wrap">
+                  <svg id="heroIconSvg" class="icon-svg" viewBox="0 0 24 24"><path d="M12 2 4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3zm-1 14.5-3.5-3.5 1.41-1.41L11 13.67l4.59-4.59L17 10.5l-6 6z"/></svg>
+                </div>
+                <div class="hero-titles">
+                  <div class="hero-title" id="heroTitle">正在读取状态...</div>
+                  <div class="hero-sub tabular" id="heroSub">等待内核响应</div>
+                </div>
+              </div>
+              <mdui-switch id="mainSwitch" aria-label="透明代理总开关"></mdui-switch>
+            </div>
+
+            <div class="metrics-grid">
+              <div class="metric-box">
+                <span class="metric-label">内存占用</span>
+                <span class="metric-val tabular" id="metRss">--</span>
+              </div>
+              <div class="metric-box">
+                <span class="metric-label">透明代理</span>
+                <span class="metric-val" id="metStack">IPv4 + v6</span>
+              </div>
+              <div class="metric-box">
+                <span class="metric-label">直连名单</span>
+                <span class="metric-val tabular" id="metPkgs">--</span>
+              </div>
+            </div>
+
+            <div class="hero-actions">
+              <mdui-button variant="tonal" id="btnRestart" onclick="restartService()">重启服务</mdui-button>
+              <mdui-button variant="tonal" id="btnRenew" onclick="renewRules()">刷新 TProxy 规则</mdui-button>
+            </div>
+          </mdui-card>
+
+          <!-- Card 2: Sync & Policy -->
+          <div class="section-group">
+            <div class="section-header">
+              <span class="section-title">配置同步与策略</span>
+            </div>
+            <mdui-card variant="outlined" class="list-card">
+              <mdui-list>
+                <mdui-list-item nonclickable headline="WebDAV 云端同步" id="itemSync">
+                  <span slot="description" id="descSync" class="tabular">正在读取同步记录...</span>
+                  <mdui-button slot="end-icon" variant="tonal" id="btnSyncNow" onclick="syncWebdav()">同步</mdui-button>
+                </mdui-list-item>
+                <mdui-divider></mdui-divider>
+
+                <mdui-list-item clickable headline="WebDAV 账号与路径" onclick="openDavDialog()">
+                  <span slot="description" id="descDav">读取中...</span>
+                  <svg slot="end-icon" class="icon-svg" viewBox="0 0 24 24"><path d="M8.59 16.59 13.17 12 8.59 7.41 10 6l6 6-6 6z"/></svg>
+                </mdui-list-item>
+                <mdui-divider></mdui-divider>
+
+                <mdui-list-item clickable headline="分应用直连列表" onclick="openPkgDialog()">
+                  <span slot="description" id="descPkgs" class="tabular">读取中...</span>
+                  <svg slot="end-icon" class="icon-svg" viewBox="0 0 24 24"><path d="M8.59 16.59 13.17 12 8.59 7.41 10 6l6 6-6 6z"/></svg>
+                </mdui-list-item>
+                <mdui-divider></mdui-divider>
+
+                <mdui-list-item nonclickable headline="开机自动启动">
+                  <span slot="description">重启解锁屏幕后自动拉起透明代理</span>
+                  <mdui-switch slot="end-icon" id="autoSwitch" aria-label="开机自动启动"></mdui-switch>
+                </mdui-list-item>
+              </mdui-list>
+            </mdui-card>
+          </div>
+
+          <!-- Card 3: Core & Zashboard Updates (Check-Before-Update) -->
+          <div class="section-group">
+            <div class="section-header">
+              <span class="section-title">内核与面板更新</span>
+              <mdui-button variant="text" id="btnCheckUpdates" onclick="checkUpdates(true)">检查更新</mdui-button>
+            </div>
+            <mdui-card variant="outlined" class="list-card">
+              <!-- Mihomo Core -->
+              <div class="upd-row">
+                <div class="upd-head">
+                  <div class="upd-meta">
+                    <div class="upd-name">
+                      <span>Mihomo 内核</span>
+                      <span id="coreBadge" class="pill pill-neutral tabular">未检查</span>
+                    </div>
+                    <div class="upd-desc tabular" id="coreDesc">当前版本：读取中...</div>
+                  </div>
+                </div>
+                <div class="upd-controls">
+                  <mdui-button id="btnCorePrimary" variant="tonal" onclick="onCorePrimaryClick()">检查更新</mdui-button>
+                  <mdui-button id="btnCoreReinstall" variant="text" style="display:none" onclick="runUpdate('core', true)">强制重装</mdui-button>
+                  <mdui-button id="btnCoreRollback" variant="outlined" class="danger-btn" style="display:none" onclick="rollbackCore()">回滚上版</mdui-button>
+                </div>
+              </div>
+
+              <mdui-divider></mdui-divider>
+
+              <!-- Zashboard UI -->
+              <div class="upd-row">
+                <div class="upd-head">
+                  <div class="upd-meta">
+                    <div class="upd-name">
+                      <span>Zashboard 面板</span>
+                      <span id="uiBadge" class="pill pill-neutral tabular">未检查</span>
+                    </div>
+                    <div class="upd-desc tabular" id="uiDesc">当前版本：读取中...</div>
+                  </div>
+                </div>
+                <div class="upd-controls">
+                  <mdui-button id="btnUiPrimary" variant="tonal" onclick="onUiPrimaryClick()">检查更新</mdui-button>
+                  <mdui-button id="btnUiReinstall" variant="text" style="display:none" onclick="runUpdate('ui', true)">强制重装</mdui-button>
+                </div>
+              </div>
+
+              <!-- Progress & Receipt Area -->
+              <div id="updProgressWrap" class="upd-progress-wrap">
+                <mdui-linear-progress id="updProgressBar"></mdui-linear-progress>
+                <div id="updReceipt" class="upd-receipt"></div>
+              </div>
+            </mdui-card>
+          </div>
+
+          <!-- Card 4: Appearance & Diagnostics -->
+          <div class="section-group">
+            <div class="section-header">
+              <span class="section-title">界面与诊断</span>
+            </div>
+            <mdui-card variant="outlined" class="list-card">
+              <div class="theme-row">
+                <div class="theme-row-head">
+                  <span class="theme-row-title">外观主题</span>
+                  <span class="theme-row-sub" id="themeSubText">默认暗色</span>
+                </div>
+                <mdui-segmented-button-group id="themeGroup" selects="single" value="dark" full-width>
+                  <mdui-segmented-button value="dark">暗色</mdui-segmented-button>
+                  <mdui-segmented-button value="light">亮色</mdui-segmented-button>
+                  <mdui-segmented-button value="auto">跟随系统</mdui-segmented-button>
+                </mdui-segmented-button-group>
+              </div>
+              <mdui-divider></mdui-divider>
+              <mdui-list>
+                <mdui-list-item clickable headline="运行日志与导出" description="查看 Mihomo / 启动 / 校验日志并导出 ZIP" onclick="openLogsDialog()">
+                  <svg slot="end-icon" class="icon-svg" viewBox="0 0 24 24"><path d="M8.59 16.59 13.17 12 8.59 7.41 10 6l6 6-6 6z"/></svg>
+                </mdui-list-item>
+                <mdui-divider></mdui-divider>
+                <mdui-list-item clickable headline="强制刷新 Zashboard 面板" description="清除 WebView 缓存并重新载入" onclick="forceReloadPanel()">
+                  <svg slot="end-icon" class="icon-svg" viewBox="0 0 24 24"><path d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
+                </mdui-list-item>
+              </mdui-list>
+            </mdui-card>
+          </div>
+
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Dialog 1: WebDAV Settings -->
+  <mdui-dialog id="davDialog" headline="WebDAV 同步设置" close-on-overlay-click>
+    <div class="dialog-form">
+      <p class="dialog-hint">支持 FlClash 上传的 backup.zip 备份包或纯 YAML 直链。密码仅存本机 root 文件（chmod 600）。</p>
+      <mdui-text-field id="davUrl" variant="outlined" label="WebDAV 地址" type="url" placeholder="https://dav.jianguoyun.com/dav/FlClash/backup.zip"></mdui-text-field>
+      <mdui-text-field id="davUser" variant="outlined" label="账号 / 邮箱" autocomplete="off"></mdui-text-field>
+      <div id="davPassBanner" class="pass-banner">
+        <span id="davPassPill" class="pill pill-neutral">读取中</span>
+        <span id="davPassNote">检查本机凭据状态...</span>
+      </div>
+      <mdui-text-field id="davPass" variant="outlined" label="应用密码" type="password" toggle-password autocomplete="off"></mdui-text-field>
+      <mdui-text-field id="davProf" variant="outlined" label="目标配置文件名（可选）" placeholder="留空自动识别 backup.zip 当前配置"></mdui-text-field>
+    </div>
+    <mdui-button slot="action" variant="text" onclick="document.getElementById('davDialog').open = false">取消</mdui-button>
+    <mdui-button slot="action" variant="tonal" onclick="saveDav(false)">仅保存</mdui-button>
+    <mdui-button slot="action" variant="filled" onclick="saveDav(true)">保存并同步</mdui-button>
+  </mdui-dialog>
+
+  <!-- Dialog 2: Direct Packages List -->
+  <mdui-dialog id="pkgDialog" headline="分应用直连名单" close-on-overlay-click>
+    <div class="dialog-form">
+      <div id="pkgSummaryRow" class="pkg-summary-row tabular"></div>
+      <mdui-text-field id="pkgFilter" variant="outlined" label="搜索应用名、包名或「未安装」" clearable oninput="renderPkgList()"></mdui-text-field>
+      <div id="pkgListBox" class="pkg-list-box"></div>
+    </div>
+    <mdui-button slot="action" variant="filled" onclick="document.getElementById('pkgDialog').open = false">关闭</mdui-button>
+  </mdui-dialog>
+
+  <!-- Dialog 3: Logs Viewer & ZIP Export -->
+  <mdui-dialog id="logDialog" headline="运行日志" close-on-overlay-click>
+    <div class="dialog-form">
+      <mdui-segmented-button-group id="logTabGroup" selects="single" value="mihomo" full-width>
+        <mdui-segmented-button value="mihomo">Mihomo</mdui-segmented-button>
+        <mdui-segmented-button value="run">启动</mdui-segmented-button>
+        <mdui-segmented-button value="sync">同步校验</mdui-segmented-button>
+      </mdui-segmented-button-group>
+      <pre id="logContent" class="log-viewer mono">正在加载日志...</pre>
+      <div id="logExportReceipt" class="log-export-receipt"></div>
+    </div>
+    <mdui-button slot="action" variant="text" onclick="copyCurrentLogs()">复制</mdui-button>
+    <mdui-button slot="action" variant="text" onclick="loadLogs(currentLogKind)">刷新</mdui-button>
+    <mdui-button slot="action" variant="tonal" id="btnExportZip" onclick="exportLogsZip()">导出 ZIP</mdui-button>
+    <mdui-button slot="action" variant="filled" onclick="document.getElementById('logDialog').open = false">关闭</mdui-button>
+  </mdui-dialog>
+
+  <script>
+    try { if (window.mdui && typeof mdui.setColorScheme === "function") mdui.setColorScheme("#2563EB"); } catch (e) {}
+
+    // Curated Chinese app-name map (used when KsuWebUI JS PackageManager bridge is unavailable,
+    // and to label uninstalled / system-service packages cleanly)
+    const KNOWN_APPS = {
+      // Banking & Finance
+      "com.android.bankabc": "中国农业银行",
+      "com.chinamworld.main": "中国建设银行",
+      "com.chinamworld.bocmbci": "中国银行",
+      "com.icbc": "中国工商银行",
+      "cmb.pb": "招商银行",
+      "com.cmbchina.ccd.pluto.cmbActivity": "掌上生活",
+      "com.yitong.mbank.psbc": "邮储银行",
+      "com.bankcomm.Bankcomm": "交通银行",
+      "cn.gov.pbc.dcep": "数字人民币",
+      "com.jsb.gov.cn2": "江苏银行",
+      "com.chinalife.ebz": "中国人寿寿险",
+      "com.eg.android.AlipayGphone": "支付宝",
+      "com.unionpay": "云闪付",
+      // Gov & Identity
+      "cn.gov.tax.its": "个人所得税",
+      "cn.hsa.app": "国家医保服务平台",
+      "cn.sinobest.zf": "国家反诈中心",
+      "cn.cyberIdentity.certification": "国家网络身份认证",
+      "com.rongcard.eid": "公民网络电子身份标识 (eID)",
+      "com.tmri.app.main": "交管 12123",
+      // NFC / Payment / Biometric System Services
+      "com.unionpay.tsmservice.mi": "银联可信服务安全组件",
+      "com.miui.tsmclient": "小米智能卡服务",
+      "com.mipay.wallet": "小米钱包",
+      "com.miui.nextpay": "小米闪付",
+      "com.xiaomi.payment": "米币支付",
+      "com.xiaomi.digitalkey": "小米数字车钥匙",
+      "com.tencent.soter.soterserver": "微信生物认证服务 (SOTER)",
+      "com.fido.asm": "FIDO 生物认证组件",
+      "org.ifaa.aidl.manager": "IFAA 生物认证服务",
+      // Streaming / Remote Desktop
+      "com.limelight": "Moonlight 串流",
+      "com.limelight.qiin": "Moonlight (王老菊版)",
+      "tv.parsec.client": "Parsec 远程桌面",
+      "com.carriez.flutter_hbb": "RustDesk 远程桌面",
+      "youqu.android.todesk": "ToDesk 远程控制",
+      "com.nomachine.nxplayer": "NoMachine 远程桌面",
+      "com.realvnc.viewer.android": "RealVNC Viewer",
+      "com.microsoft.rdc.android": "Windows App (远程桌面)",
+      "com.oray.sunlogin": "向日葵远程控制",
+      // Mesh VPN / Network Tools
+      "com.zerotier.one": "ZeroTier",
+      "com.kkrainbow.easytier": "EasyTier",
+      "com.tailscale.ipn": "Tailscale",
+      "be.mygod.vpnhotspot": "VPN Hotspot",
+      // Xiaomi & IM / Mainstream CN
+      "com.xiaomi.xmsf": "小米系统服务框架",
+      "com.tencent.mm": "微信",
+      "com.tencent.mobileqq": "QQ",
+      "com.tencent.wework": "企业微信",
+      "com.android.mms": "短信",
+      "com.taobao.taobao": "淘宝",
+      "com.jingdong.app.mall": "京东",
+      "com.xunmeng.pinduoduo": "拼多多",
+      "com.sankuai.meituan": "美团",
+      "com.ss.android.ugc.aweme": "抖音",
+      "tv.danmaku.bili": "哔哩哔哩",
+      "com.autonavi.minimap": "高德地图",
+      "com.baidu.BaiduMap": "百度地图",
+      "com.MobileTicket": "铁路 12306",
+      "com.alibaba.android.rimet": "钉钉",
+      "com.ss.android.lark": "飞书",
+      "com.xingin.xhs": "小红书",
+      "com.zhihu.android": "知乎",
+      "com.sina.weibo": "微博",
+      "com.netease.cloudmusic": "网易云音乐",
+      "com.tencent.qqmusic": "QQ 音乐",
+      "cn.wps.moffice_eng": "WPS Office",
+    };
+
+    let cbSeq = 0;
+    let activeTab = "panel";
+    let currentTheme = "dark";
+    let currentInfo = null;
+    let loadedZbUrl = "";
+    let cacheBust = 0;
+    let busy = false;
+    let syncingState = false;
+    let lastCheckedLabel = "";
+    let allPackages = [];
+    let currentLogKind = "mihomo";
+
+    const UPD_CACHE_KEY = "box4root_upd_cache_v1";
+    const updState = {
+      core: { status: "idle", current: "", latest: "", hasUpdate: false, error: "" },
+      ui:   { status: "idle", current: "", latest: "", hasUpdate: false, error: "" },
+    };
+
+    function nextPaint() {
+      return new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 16)));
+    }
+
+    function loadUpdCache() {
+      try {
+        const raw = localStorage.getItem(UPD_CACHE_KEY);
+        if (!raw) return;
+        const c = JSON.parse(raw);
+        if (!c || !c.ts || (Date.now() - c.ts) > 24 * 3600 * 1000) return;
+        ["core", "ui"].forEach((k) => {
+          if (c[k] && c[k].status === "ok") {
+            updState[k] = {
+              status: "ok",
+              current: c[k].current || "",
+              latest: c[k].latest || "",
+              hasUpdate: !!c[k].hasUpdate,
+              error: "",
+            };
+          }
+        });
+        lastCheckedLabel = c.label || "";
+      } catch (e) {}
+    }
+
+    function saveUpdCache() {
+      try {
+        const d = new Date();
+        const hh = String(d.getHours()).padStart(2, "0");
+        const mm = String(d.getMinutes()).padStart(2, "0");
+        lastCheckedLabel = `${hh}:${mm}`;
+        localStorage.setItem(UPD_CACHE_KEY, JSON.stringify({
+          ts: Date.now(),
+          label: lastCheckedLabel,
+          core: updState.core,
+          ui: updState.ui,
+        }));
+      } catch (e) {}
+    }
+
+    const ICON_UP = '<path d="M7.41 15.41 12 10.83l4.59 4.58L18 14l-6-6-6 6z"/>';
+    const ICON_REFRESH = '<path d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/>';
+    const ICON_SHIELD_OK = '<path d="M12 2 4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3zm-1 14.5-3.5-3.5 1.41-1.41L11 13.67l4.59-4.59L17 10.5l-6 6z"/>';
+    const ICON_SHIELD_WARN = '<path d="M12 2 4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3zm1 13h-2v-2h2v2zm0-4h-2V7h2v4z"/>';
+    const ICON_POWER_OFF = '<path d="M13 3h-2v10h2V3zm4.83 2.17-1.42 1.42A6.92 6.92 0 0 1 19 12c0 3.87-3.13 7-7 7s-7-3.13-7-7c0-2.05.88-3.9 2.29-5.19L5.88 5.4A8.932 8.932 0 0 0 3 12a9 9 0 0 0 18 0c0-2.74-1.23-5.18-3.17-6.83z"/>';
+
+    function escHtml(s) {
+      return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function notify(msg) {
+      if (window.mdui && typeof mdui.snackbar === "function") {
+        mdui.snackbar({ message: msg, autoCloseDelay: 3200, placement: "bottom" });
+      } else if (window.ksu && typeof window.ksu.toast === "function") {
+        try { window.ksu.toast(msg); } catch (e) {}
+      }
+    }
+
+    function toB64(str) {
+      const bytes = new TextEncoder().encode(str);
+      let bin = "";
+      bytes.forEach((b) => { bin += String.fromCharCode(b); });
+      return btoa(bin);
+    }
+
+    // Prevent MDUI 2 single-select segmented button groups from ever deselecting the active tab
+    function lockSegmentedSingle(groupEl, getCurrent) {
+      if (!groupEl) return;
+      groupEl.addEventListener("click", (e) => {
+        const btn = e.target && e.target.closest ? e.target.closest("mdui-segmented-button") : null;
+        if (btn && btn.value === getCurrent()) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+        }
+      }, true);
+    }
+
+    function applyTheme(theme, persist = true) {
+      if (theme !== "dark" && theme !== "light" && theme !== "auto") theme = "dark";
+      currentTheme = theme;
+      document.documentElement.classList.remove("mdui-theme-dark", "mdui-theme-light", "mdui-theme-auto");
+      document.documentElement.classList.add("mdui-theme-" + theme);
+      if (persist) {
+        try { localStorage.setItem("box4root_theme", theme); } catch (e) {}
+      }
+      const grp = document.getElementById("themeGroup");
+      if (grp && grp.value !== theme) grp.value = theme;
+      const labels = { dark: "暗色（默认）", light: "亮色", auto: "跟随系统" };
+      const sub = document.getElementById("themeSubText");
+      if (sub) sub.textContent = labels[theme] || "暗色";
+    }
+
+    function ksuExec(cmd) {
+      return new Promise((resolve) => {
+        if (typeof window.ksu === "undefined" || typeof window.ksu.exec !== "function") {
+          resolve({ errno: 1, stdout: "", stderr: "ksu API unavailable" });
+          return;
+        }
+        const cbName = "__ksu_cb_" + Date.now() + "_" + (++cbSeq);
+        window[cbName] = (errno, stdout, stderr) => {
+          delete window[cbName];
+          resolve({ errno, stdout: String(stdout || ""), stderr: String(stderr || "") });
+        };
+        try {
+          window.ksu.exec(cmd, JSON.stringify({}), cbName);
+        } catch (err) {
+          delete window[cbName];
+          resolve({ errno: 1, stdout: "", stderr: String(err) });
+        }
+      });
+    }
+
+    function setBusy(flag) {
+      busy = flag;
+      [
+        "mainSwitch", "autoSwitch", "btnRestart", "btnRenew", "btnSyncNow",
+        "btnStartEmpty", "btnCheckUpdates", "btnCorePrimary", "btnCoreReinstall",
+        "btnCoreRollback", "btnUiPrimary", "btnUiReinstall"
+      ].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.disabled = flag;
+      });
+      if (!flag) renderUpdateRows();
+    }
+
+    function setImmersive(flag) {
+      document.body.classList.toggle("immersive", flag);
+    }
+
+    function switchTab(tab) {
+      if (tab !== "panel" && tab !== "control") return;
+      activeTab = tab;
+      const nav = document.getElementById("mainNav");
+      if (nav && nav.value !== tab) nav.value = tab;
+      document.getElementById("view-panel").classList.toggle("active", tab === "panel");
+      document.getElementById("view-control").classList.toggle("active", tab === "control");
+
+      const actionBtn = document.getElementById("btnHeaderAction");
+      const actionIcon = document.getElementById("headerActionIcon");
+      if (tab === "panel") {
+        actionBtn.setAttribute("aria-label", "折叠顶栏");
+        actionIcon.innerHTML = ICON_UP;
+      } else {
+        setImmersive(false);
+        actionBtn.setAttribute("aria-label", "刷新状态");
+        actionIcon.innerHTML = ICON_REFRESH;
+      }
+    }
+
+    function onHeaderRightAction() {
+      if (activeTab === "panel") {
+        setImmersive(true);
+      } else {
+        refreshInfo(false);
+        notify("状态已刷新");
+      }
+    }
+
+    function buildZashboardUrl(info) {
+      const params = new URLSearchParams({
+        http: "1",
+        hostname: "127.0.0.1",
+        port: String(info.port || 9090),
+        secret: info.secret || "",
+        label: "Box4Root",
+        disableTunMode: "1",
+        disableUpgradeCore: "1",
+      });
+      if (cacheBust) params.set("_v", String(cacheBust));
+      return "./zashboard/index.html?" + params.toString();
+    }
+
+    function renderInfo(info, forceReloadPanel = false) {
+      currentInfo = info;
+      const chip = document.getElementById("headerStatusBtn");
+      const chipTxt = document.getElementById("headerStatusText");
+      const pillDot = document.getElementById("pillDot");
+      const heroWrap = document.getElementById("heroIconWrap");
+      const heroSvg = document.getElementById("heroIconSvg");
+      const heroTitle = document.getElementById("heroTitle");
+      const heroSub = document.getElementById("heroSub");
+      const mainSw = document.getElementById("mainSwitch");
+      const autoSw = document.getElementById("autoSwitch");
+      const overlay = document.getElementById("stoppedOverlay");
+      const iframe = document.getElementById("zb");
+
+      const fullOn = !!(info.running && info.tproxy);
+      const partial = !!(info.running && !info.tproxy);
+
+      chip.className = "status-chip" + (fullOn ? "" : (partial ? " state-partial" : " state-off"));
+      chipTxt.textContent = fullOn ? "运行中" : (partial ? "无规则" : "已停止");
+      pillDot.style.color = fullOn ? "var(--ok-dot)" : (partial ? "var(--warn-dot)" : "var(--err-dot)");
+
+      heroWrap.className = "hero-icon-wrap" + (fullOn ? "" : (partial ? " state-partial" : " state-off"));
+      heroSvg.innerHTML = fullOn ? ICON_SHIELD_OK : (partial ? ICON_SHIELD_WARN : ICON_POWER_OFF);
+      heroTitle.textContent = fullOn ? "透明代理运行中" : (partial ? "核心运行 · 规则未启用" : "透明代理已停止");
+      const verPrefix = info.coreVer ? `${info.coreVer} · ` : "";
+      heroSub.textContent = info.running
+        ? `${verPrefix}PID ${info.pid}${info.uptime ? " · " + info.uptime : ""}`
+        : "点击右侧开关即可启动 Mihomo TProxy";
+
+      syncingState = true;
+      mainSw.checked = fullOn;
+      autoSw.checked = info.autostart !== false;
+      syncingState = false;
+
+      document.getElementById("metRss").textContent = info.rss || (info.running ? "--" : "0 MB");
+      document.getElementById("metStack").textContent = info.ipv6 === "enable" ? "IPv4 + v6" : "仅 IPv4";
+      const modeZh = info.proxyMode === "blacklist" ? "黑名单" : (info.proxyMode === "whitelist" ? "白名单" : info.proxyMode);
+      document.getElementById("metPkgs").textContent = `${info.pkgCount || 0} 应用`;
+
+      document.getElementById("descSync").textContent = info.lastSync
+        ? `配置更新于 ${info.lastSync}`
+        : "支持 FlClash backup.zip 与纯 YAML";
+      const syncBtn = document.getElementById("btnSyncNow");
+      syncBtn.textContent = info.webdavReady ? "立即同步" : "去配置";
+      syncBtn.variant = info.webdavReady ? "tonal" : "filled";
+
+      document.getElementById("descDav").textContent = info.webdavReady
+        ? `${info.davHost || "WebDAV"} · 已保存应用密码`
+        : `${info.davHost || "WebDAV"} · 尚未设置密码`;
+      document.getElementById("descPkgs").textContent = `${modeZh} · ${info.pkgCount || 0} 个直连应用（含双开）`;
+
+      if (info.coreVer) {
+        updState.core.current = info.coreVer;
+        if (updState.core.status === "ok" && updState.core.latest) {
+          updState.core.hasUpdate = updState.core.current !== updState.core.latest;
+        }
+      }
+      if (info.uiVer) {
+        updState.ui.current = info.uiVer;
+        if (updState.ui.status === "ok" && updState.ui.latest) {
+          updState.ui.hasUpdate = updState.ui.current !== updState.ui.latest;
+        }
+      }
+      renderUpdateRows();
+
+      if (info.running) {
+        overlay.classList.remove("show");
+        if (forceReloadPanel) cacheBust = Date.now();
+        const target = buildZashboardUrl(info);
+        if (forceReloadPanel || loadedZbUrl !== target) {
+          loadedZbUrl = target;
+          iframe.src = target;
+        }
+      } else {
+        overlay.classList.add("show");
+        if (loadedZbUrl) {
+          loadedZbUrl = "";
+          iframe.src = "about:blank";
+        }
+      }
+    }
+
+    function renderSingleUpdate(kind) {
+      const st = updState[kind];
+      const isCore = kind === "core";
+      const badge = document.getElementById(isCore ? "coreBadge" : "uiBadge");
+      const desc = document.getElementById(isCore ? "coreDesc" : "uiDesc");
+      const primary = document.getElementById(isCore ? "btnCorePrimary" : "btnUiPrimary");
+      const reinstall = document.getElementById(isCore ? "btnCoreReinstall" : "btnUiReinstall");
+      const rollback = isCore ? document.getElementById("btnCoreRollback") : null;
+
+      const cur = st.current || "未安装";
+      if (rollback) {
+        rollback.style.display = (currentInfo && currentInfo.hasCoreBak) ? "inline-flex" : "none";
+      }
+
+      if (st.status === "checking") {
+        badge.className = "pill pill-neutral tabular";
+        badge.textContent = "检查中...";
+        desc.textContent = `当前 ${cur} · 正在查询 GitHub 最新 Release...`;
+        primary.variant = "tonal";
+        primary.textContent = "检查中...";
+        primary.disabled = true;
+        reinstall.style.display = "none";
+      } else if (st.status === "ok" && st.hasUpdate && st.latest) {
+        badge.className = "pill pill-new tabular";
+        badge.textContent = `发现新版 ${st.latest}`;
+        desc.textContent = `当前 ${cur} → 最新 ${st.latest}`;
+        primary.variant = "filled";
+        primary.textContent = `更新到 ${st.latest}`;
+        primary.disabled = busy;
+        reinstall.style.display = "none";
+      } else if (st.status === "ok") {
+        badge.className = "pill pill-ok tabular";
+        badge.textContent = "已是最新";
+        const suffix = lastCheckedLabel ? ` · ${lastCheckedLabel} 已检查` : "（与 GitHub 最新版一致）";
+        desc.textContent = `当前 ${cur}${suffix}`;
+        primary.variant = "tonal";
+        primary.textContent = "已是最新";
+        primary.disabled = true;
+        reinstall.style.display = "inline-flex";
+        reinstall.disabled = busy;
+      } else if (st.status === "error") {
+        badge.className = "pill pill-err tabular";
+        badge.textContent = "检查失败";
+        desc.textContent = `当前 ${cur} · ${st.error || "请检查网络后重试"}`;
+        primary.variant = "tonal";
+        primary.textContent = "重试检查";
+        primary.disabled = busy;
+        reinstall.style.display = "inline-flex";
+        reinstall.disabled = busy;
+      } else {
+        badge.className = "pill pill-neutral tabular";
+        badge.textContent = "未检查";
+        desc.textContent = `当前 ${cur} · 点击检查 GitHub 最新版`;
+        primary.variant = "tonal";
+        primary.textContent = "检查更新";
+        primary.disabled = busy;
+        reinstall.style.display = "none";
+      }
+    }
+
+    function renderUpdateRows() {
+      renderSingleUpdate("core");
+      renderSingleUpdate("ui");
+      const anyNew = (updState.core.status === "ok" && updState.core.hasUpdate) ||
+                     (updState.ui.status === "ok" && updState.ui.hasUpdate);
+      document.getElementById("navUpdDot").classList.toggle("show", anyNew);
+    }
+
+    function showUpdProgress(loading, text) {
+      const wrap = document.getElementById("updProgressWrap");
+      const bar = document.getElementById("updProgressBar");
+      const rec = document.getElementById("updReceipt");
+      if (!loading && !text) {
+        wrap.classList.remove("show");
+        return;
+      }
+      wrap.classList.add("show");
+      bar.style.display = loading ? "block" : "none";
+      rec.textContent = text || "";
+    }
+
+    async function refreshInfo(forceReloadPanel = false) {
+      const res = await ksuExec("/data/adb/box/scripts/box.ctl info");
+      if (res.errno === 0 && res.stdout.trim()) {
+        try {
+          const info = JSON.parse(res.stdout.trim());
+          renderInfo(info, forceReloadPanel);
+          return info;
+        } catch (e) {}
+      }
+      return null;
+    }
+
+    async function setServiceRunning(shouldRun) {
+      setBusy(true);
+      notify(shouldRun ? "正在启动 Mihomo 透明代理..." : "正在停止透明代理...");
+      const res = await ksuExec(`/data/adb/box/scripts/box.ctl ${shouldRun ? "start" : "stop"}`);
+      setBusy(false);
+      if (res.errno === 0) {
+        notify(shouldRun ? "透明代理已启动" : "透明代理已停止");
+      } else {
+        notify("操作失败: " + (res.stderr || res.stdout).slice(0, 80));
+      }
+      await refreshInfo(shouldRun);
+    }
+
+    async function restartService() {
+      setBusy(true);
+      notify("正在重启 Mihomo 与 TProxy...");
+      const res = await ksuExec("/data/adb/box/scripts/box.ctl restart");
+      setBusy(false);
+      notify(res.errno === 0 ? "服务重启完成" : ("重启失败: " + (res.stderr || res.stdout).slice(0, 80)));
+      await refreshInfo(true);
+    }
+
+    async function renewRules() {
+      setBusy(true);
+      notify("正在刷新 IPv4/IPv6 TProxy 规则...");
+      const res = await ksuExec("/data/adb/box/scripts/box.ctl renew");
+      setBusy(false);
+      notify(res.errno === 0 ? "TProxy 规则已刷新" : ("刷新失败: " + (res.stderr || res.stdout).slice(0, 80)));
+      await refreshInfo(false);
+    }
+
+    async function setAutostart(enabled) {
+      const res = await ksuExec(`/data/adb/box/scripts/box.ctl autostart ${enabled ? "on" : "off"}`);
+      if (res.errno === 0) {
+        notify(enabled ? "已开启开机自启" : "已切换为仅手动启动");
+      } else {
+        notify("修改开机自启失败");
+      }
+      await refreshInfo(false);
+    }
+
+    async function checkUpdates(showNotice = true) {
+      updState.core.status = "checking";
+      updState.ui.status = "checking";
+      renderUpdateRows();
+      document.getElementById("btnCheckUpdates").disabled = true;
+      await nextPaint();
+
+      const res = await ksuExec("/data/adb/box/scripts/box.ctl check_updates");
+      document.getElementById("btnCheckUpdates").disabled = false;
+
+      if (res.errno === 0 && res.stdout.trim()) {
+        try {
+          const data = JSON.parse(res.stdout.trim());
+          ["core", "ui"].forEach((k) => {
+            const item = data[k] || {};
+            if (item.ok) {
+              updState[k] = {
+                status: "ok",
+                current: item.current || updState[k].current,
+                latest: item.latest || "",
+                hasUpdate: !!item.hasUpdate,
+                error: "",
+              };
+            } else {
+              updState[k] = {
+                status: "error",
+                current: item.current || updState[k].current,
+                latest: "",
+                hasUpdate: false,
+                error: item.error || "网络不可达",
+              };
+            }
+          });
+          if (updState.core.status === "ok" || updState.ui.status === "ok") saveUpdCache();
+          renderUpdateRows();
+          if (showNotice) {
+            const ups = [];
+            if (updState.core.hasUpdate) ups.push(`Mihomo ${updState.core.latest}`);
+            if (updState.ui.hasUpdate) ups.push(`Zashboard ${updState.ui.latest}`);
+            if (ups.length) notify("发现新版本: " + ups.join("、"));
+            else if (updState.core.status === "ok" && updState.ui.status === "ok") notify("内核与面板均已是最新版");
+            else notify("部分组件检查失败，请确认网络畅通");
+          }
+          return;
+        } catch (e) {}
+      }
+      updState.core.status = "error";
+      updState.core.error = "检查失败";
+      updState.ui.status = "error";
+      updState.ui.error = "检查失败";
+      renderUpdateRows();
+      if (showNotice) notify("检查更新失败，请稍后重试");
+    }
+
+    function onCorePrimaryClick() {
+      if (updState.core.status === "ok" && updState.core.hasUpdate) {
+        runUpdate("core", false);
+      } else {
+        checkUpdates(true);
+      }
+    }
+
+    function onUiPrimaryClick() {
+      if (updState.ui.status === "ok" && updState.ui.hasUpdate) {
+        runUpdate("ui", false);
+      } else {
+        checkUpdates(true);
+      }
+    }
+
+    async function runUpdate(kind, force) {
+      setBusy(true);
+      const label = kind === "core" ? "Mihomo 内核" : "Zashboard 面板";
+      const targetVer = updState[kind].latest ? ` ${updState[kind].latest}` : "";
+      showUpdProgress(true, `正在下载并校验 ${label}${targetVer}，请勿关闭页面（约 5～30 秒）...`);
+      const subCmd = kind === "core" ? "update_core" : "update_ui";
+      const res = await ksuExec(`/data/adb/box/scripts/box.ctl ${subCmd}${force ? " --force" : ""}`);
+      setBusy(false);
+
+      const line = (res.stdout || "").trim().split("\n").pop() || "";
+      let msg = line;
+      if (line.startsWith("OK|") || line.startsWith("UP_TO_DATE|") || line.startsWith("ERR|")) {
+        msg = line.slice(line.indexOf("|") + 1);
+      } else if (!msg) {
+        msg = res.stderr || (res.errno === 0 ? "更新完成" : "更新失败");
+      }
+
+      const ok = line.startsWith("OK|") || line.startsWith("UP_TO_DATE|");
+      showUpdProgress(false, msg);
+      notify(msg);
+
+      if (ok && updState[kind].latest) {
+        updState[kind].current = updState[kind].latest;
+        updState[kind].hasUpdate = false;
+        updState[kind].status = "ok";
+        saveUpdCache();
+      }
+      await refreshInfo(line.startsWith("OK|"));
+    }
+
+    async function rollbackCore() {
+      if (window.mdui && typeof mdui.confirm === "function") {
+        try {
+          await mdui.confirm({
+            headline: "回滚到上一版内核？",
+            description: "将恢复本地备份的上一版 Mihomo 内核并重启服务，期间代理会短暂中断 2～3 秒。",
+            confirmText: "确认回滚",
+            cancelText: "取消",
+          });
+        } catch (e) {
+          return;
+        }
+      }
+      setBusy(true);
+      showUpdProgress(true, "正在回滚到上一版 Mihomo 内核并重启服务...");
+      const res = await ksuExec("/data/adb/box/scripts/box.ctl update_core --rollback");
+      setBusy(false);
+      const line = (res.stdout || "").trim().split("\n").pop() || "";
+      const msg = line.includes("|") ? line.slice(line.indexOf("|") + 1) : (res.stderr || "回滚完成");
+      showUpdProgress(false, msg);
+      notify(msg);
+      updState.core.status = "idle";
+      await refreshInfo(true);
+    }
+
+    async function openDavDialog() {
+      const pill = document.getElementById("davPassPill");
+      const note = document.getElementById("davPassNote");
+      const pw = document.getElementById("davPass");
+      const res = await ksuExec("/data/adb/box/scripts/box.ctl webdav_get");
+      if (res.errno === 0 && res.stdout.trim()) {
+        try {
+          const cfg = JSON.parse(res.stdout.trim());
+          document.getElementById("davUrl").value = cfg.url || "https://dav.jianguoyun.com/dav/FlClash/backup.zip";
+          document.getElementById("davUser").value = cfg.user || "";
+          document.getElementById("davProf").value = cfg.profile || "";
+          pw.value = "";
+          if (cfg.hasPass) {
+            pill.className = "pill pill-ok";
+            pill.textContent = "已保存密码";
+            note.textContent = "留空保存将保持原密码，输入新密码则覆盖";
+            pw.helper = "本机 root 权限保存（chmod 600，留空不修改）";
+            pw.placeholder = "••••••••（留空保持不变）";
+          } else {
+            pill.className = "pill pill-warn";
+            pill.textContent = "未设置密码";
+            note.textContent = "请填写 WebDAV 应用密码后保存";
+            pw.helper = "尚未设置应用密码，同步前必须填写";
+            pw.placeholder = "输入 WebDAV 应用密码";
+          }
+        } catch (e) {}
+      }
+      document.getElementById("davDialog").open = true;
+    }
+
+    async function saveDav(andSync) {
+      const url = (document.getElementById("davUrl").value || "").trim();
+      const user = (document.getElementById("davUser").value || "").trim();
+      const pass = document.getElementById("davPass").value || "";
+      const prof = (document.getElementById("davProf").value || "").trim();
+      if (!url || !user) {
+        notify("请填写 WebDAV 地址与账号");
+        return;
+      }
+      const cmd = `/data/adb/box/scripts/box.ctl webdav_set_b64 '${toB64(url)}' '${toB64(user)}' '${toB64(pass)}' '${toB64(prof)}'`;
+      const res = await ksuExec(cmd);
+      if (res.errno !== 0) {
+        notify("保存失败: " + (res.stderr || res.stdout).slice(0, 80));
+        return;
+      }
+      document.getElementById("davDialog").open = false;
+      notify("WebDAV 配置已保存");
+      await refreshInfo(false);
+      if (andSync) await syncWebdav();
+    }
+
+    async function syncWebdav() {
+      if (currentInfo && !currentInfo.webdavReady) {
+        await openDavDialog();
+        return;
+      }
+      setBusy(true);
+      notify("正在从 WebDAV 拉取并校验配置...");
+      const res = await ksuExec("/data/adb/box/scripts/box.ctl sync");
+      setBusy(false);
+      const line = (res.stdout || "").trim().split("\n").pop() || "";
+      if (res.errno === 10 || line.startsWith("NEED_WEBDAV_CONFIG")) {
+        notify("请先填写 WebDAV 应用密码");
+        await openDavDialog();
+        return;
+      }
+      if (res.errno === 0 && line.startsWith("OK|")) {
+        notify("云端同步成功并已热重载");
+        await refreshInfo(true);
+      } else {
+        notify(line.startsWith("ERR|") ? line.slice(4) : ("同步失败: " + (res.stderr || line).slice(0, 100)));
+      }
+    }
+
+    function resolveNativeAppLabels(pkgList) {
+      const map = {};
+      try {
+        if (window.ksu && typeof window.ksu.getPackagesInfo === "function") {
+          const raw = window.ksu.getPackagesInfo(JSON.stringify(pkgList));
+          const arr = typeof raw === "string" ? JSON.parse(raw) : raw;
+          if (Array.isArray(arr)) {
+            arr.forEach((it) => {
+              if (it && it.packageName && it.appLabel) map[it.packageName] = it.appLabel;
+            });
+          }
+        } else if (window.$packageManager && typeof window.$packageManager.getApplicationLabel === "function") {
+          pkgList.forEach((p) => {
+            try {
+              const l = window.$packageManager.getApplicationLabel(p);
+              if (l) map[p] = String(l);
+            } catch (e) {}
+          });
+        }
+      } catch (e) {}
+      return map;
+    }
+
+    async function openPkgDialog() {
+      document.getElementById("pkgFilter").value = "";
+      document.getElementById("pkgSummaryRow").innerHTML = '<span class="pill pill-neutral">正在读取已安装状态...</span>';
+      document.getElementById("pkgListBox").innerHTML = '<div class="pkg-item"><span class="pkg-id">正在查询包名与应用信息...</span></div>';
+      document.getElementById("pkgDialog").open = true;
+      await nextPaint();
+
+      const res = await ksuExec("/data/adb/box/scripts/box.ctl packages");
+      if (res.errno === 0 && res.stdout.trim()) {
+        try {
+          const data = JSON.parse(res.stdout.trim());
+          const rawList = data.packages || [];
+          const normalized = rawList.map((item) => {
+            if (typeof item === "string") {
+              return { pkg: item, installed: true, dual: false };
+            }
+            return { pkg: item.pkg, installed: !!item.installed, dual: !!item.dual };
+          });
+          const cleanIds = normalized.map((x) => x.pkg.includes(":") ? x.pkg.split(":").pop() : x.pkg);
+          const nativeLabels = resolveNativeAppLabels(cleanIds);
+
+          allPackages = normalized.map((x, idx) => {
+            const clean = cleanIds[idx];
+            const label = nativeLabels[clean] || KNOWN_APPS[clean] || "";
+            return { ...x, cleanPkg: clean, label };
+          });
+
+          // Show installed apps first, uninstalled apps below (preserving config order within each group)
+          allPackages.sort((a, b) => Number(b.installed) - Number(a.installed));
+
+          const instCnt = typeof data.installedCount === "number"
+            ? data.installedCount
+            : allPackages.filter((x) => x.installed).length;
+          const missCnt = typeof data.missingCount === "number"
+            ? data.missingCount
+            : allPackages.filter((x) => !x.installed).length;
+          const dualCnt = typeof data.dualCount === "number"
+            ? data.dualCount
+            : allPackages.filter((x) => x.dual).length;
+
+          const sumEl = document.getElementById("pkgSummaryRow");
+          sumEl.innerHTML =
+            `<span class="pill pill-ok">已安装 ${instCnt}</span>` +
+            (dualCnt > 0 ? `<span class="pill pill-new">双开 ${dualCnt}</span>` : "") +
+            (missCnt > 0 ? `<span class="pill pill-warn">未安装 ${missCnt}</span>` : "");
+
+          renderPkgList();
+          return;
+        } catch (e) {}
+      }
+      document.getElementById("pkgSummaryRow").innerHTML = "";
+      document.getElementById("pkgListBox").innerHTML = '<div class="pkg-item"><span class="pkg-id">读取包名列表失败</span></div>';
+    }
+
+    function renderPkgList() {
+      const q = (document.getElementById("pkgFilter").value || "").trim().toLowerCase();
+      const box = document.getElementById("pkgListBox");
+      const filtered = allPackages.filter((it) => {
+        if (!q) return true;
+        if (q === "未安装") return !it.installed;
+        if (q === "已安装") return it.installed;
+        if (q === "双开") return it.dual;
+        return it.pkg.toLowerCase().includes(q) || (it.label && it.label.toLowerCase().includes(q));
+      });
+      if (!filtered.length) {
+        box.innerHTML = '<div class="pkg-item"><span class="pkg-id">无匹配应用</span></div>';
+        return;
+      }
+      box.innerHTML = filtered.map((it) => {
+        const title = it.label ? escHtml(it.label) : escHtml(it.cleanPkg);
+        const badges = [];
+        if (it.dual) badges.push('<span class="pill pill-new">双开</span>');
+        if (!it.installed) badges.push('<span class="pill pill-warn">未安装</span>');
+        return `
+          <div class="pkg-item${it.installed ? "" : " is-missing"}">
+            <div class="pkg-item-top">
+              <span class="pkg-label">${title}</span>
+              ${badges.length ? `<span class="pkg-badges">${badges.join("")}</span>` : ""}
+            </div>
+            <div class="pkg-id mono">${escHtml(it.pkg)}</div>
+          </div>`;
+      }).join("");
+    }
+
+    async function openLogsDialog() {
+      const rec = document.getElementById("logExportReceipt");
+      rec.className = "log-export-receipt";
+      rec.textContent = "";
+      document.getElementById("logDialog").open = true;
+      await nextPaint();
+      await loadLogs(currentLogKind);
+    }
+
+    async function loadLogs(kind) {
+      currentLogKind = kind;
+      const pre = document.getElementById("logContent");
+      pre.textContent = "正在读取日志...";
+      const res = await ksuExec(`/data/adb/box/scripts/box.ctl logs ${kind}`);
+      pre.textContent = (res.stdout || res.stderr || "(空)").trim();
+      pre.scrollTop = pre.scrollHeight;
+    }
+
+    async function exportLogsZip() {
+      const btn = document.getElementById("btnExportZip");
+      const rec = document.getElementById("logExportReceipt");
+      btn.disabled = true;
+      btn.textContent = "打包中...";
+      rec.className = "log-export-receipt";
+      rec.textContent = "";
+      await nextPaint();
+
+      const res = await ksuExec("/data/adb/box/scripts/box.ctl export_logs");
+      btn.disabled = false;
+      btn.textContent = "导出 ZIP";
+
+      if (res.errno === 0 && res.stdout.trim()) {
+        try {
+          const data = JSON.parse(res.stdout.trim());
+          if (data.ok) {
+            const msg = `已导出至 下载/${data.name}（${data.size}，含 ${data.files} 个文件，已自动脱敏）`;
+            rec.className = "log-export-receipt show ok";
+            rec.textContent = msg;
+            notify(`日志已导出到下载目录：${data.name}`);
+            return;
+          }
+          rec.className = "log-export-receipt show err";
+          rec.textContent = "导出失败：" + (data.error || "未知错误");
+          notify("导出失败：" + (data.error || "未知错误"));
+          return;
+        } catch (e) {}
+      }
+      const errText = (res.stderr || res.stdout || "导出命令执行失败").slice(0, 120);
+      rec.className = "log-export-receipt show err";
+      rec.textContent = "导出失败：" + errText;
+      notify("日志导出失败");
+    }
+
+    async function copyCurrentLogs() {
+      const txt = document.getElementById("logContent").textContent || "";
+      try {
+        await navigator.clipboard.writeText(txt);
+        notify("日志已复制到剪贴板");
+      } catch (e) {
+        notify("当前 WebView 不支持自动复制，请长按文本选取");
+      }
+    }
+
+    function forceReloadPanel() {
+      cacheBust = Date.now();
+      refreshInfo(true);
+      switchTab("panel");
+      notify("正在重载 Zashboard 面板");
+    }
+
+    // Lock all single-select segmented controls so active buttons cannot be deselected
+    const mainNavEl = document.getElementById("mainNav");
+    const logTabEl = document.getElementById("logTabGroup");
+    const themeGrpEl = document.getElementById("themeGroup");
+
+    lockSegmentedSingle(mainNavEl, () => activeTab);
+    lockSegmentedSingle(logTabEl, () => currentLogKind);
+    lockSegmentedSingle(themeGrpEl, () => currentTheme);
+
+    mainNavEl.addEventListener("change", (e) => {
+      const val = e.target.value;
+      if (val === "panel" || val === "control") {
+        switchTab(val);
+      } else {
+        requestAnimationFrame(() => { mainNavEl.value = activeTab; });
+      }
+    });
+    logTabEl.addEventListener("change", (e) => {
+      const v = e.target.value;
+      if (v) {
+        loadLogs(v);
+      } else {
+        requestAnimationFrame(() => { logTabEl.value = currentLogKind; });
+      }
+    });
+    themeGrpEl.addEventListener("change", (e) => {
+      const v = e.target.value;
+      if (v === "dark" || v === "light" || v === "auto") {
+        applyTheme(v, true);
+      } else {
+        requestAnimationFrame(() => { themeGrpEl.value = currentTheme; });
+      }
+    });
+
+    document.getElementById("mainSwitch").addEventListener("change", (e) => {
+      if (syncingState || busy) return;
+      setServiceRunning(!!e.target.checked);
+    });
+    document.getElementById("autoSwitch").addEventListener("change", (e) => {
+      if (syncingState || busy) return;
+      setAutostart(!!e.target.checked);
+    });
+
+    // Initialize saved theme (default dark), restore update check cache, and load status
+    (function init() {
+      let saved = "dark";
+      try {
+        const v = localStorage.getItem("box4root_theme");
+        if (v === "dark" || v === "light" || v === "auto") saved = v;
+      } catch (e) {}
+      applyTheme(saved, false);
+      loadUpdCache();
+      refreshInfo(false);
+    })();
+  </script>
+</body>
+</html>

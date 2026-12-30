@@ -1,0 +1,50 @@
+# Example minimal Mihomo configuration for Box4Root.
+# In practice, configure WebDAV sync in KSUWebUI or place your real config at:
+#   /data/adb/box/mihomo/profile_source.yaml
+# and run:
+#   /data/adb/box/scripts/box.ctl sync_local
+#
+# Box4Root automatically adjusts these fields on sync:
+#   - tproxy-port: 7893
+#   - tun.enable: false
+#   - dns.listen: :7874
+#   - external-ui: ui
+#   - removes routing-mark (avoids Android netd fwmark/netId conflicts)
+#
+# Optional extension block supported by sync_webdav.sh:
+# x-android-tproxy:
+#   proxy-mode: blacklist
+#   packages-list:
+#     - com.tencent.mm
+#     - com.eg.android.AlipayGphone
+
+mixed-port: 7890
+tproxy-port: 7893
+allow-lan: false
+mode: rule
+log-level: info
+ipv6: true
+external-controller: 127.0.0.1:9090
+external-ui: ui
+secret: "change-me-to-a-random-secret"
+
+dns:
+  enable: true
+  ipv6: true
+  listen: :7874
+  enhanced-mode: redir-host
+  default-nameserver:
+    - 223.5.5.5
+    - 119.29.29.29
+  nameserver:
+    - https://223.5.5.5/dns-query
+    - https://doh.pub/dns-query
+
+proxies: []
+proxy-groups:
+  - name: PROXY
+    type: select
+    proxies:
+      - DIRECT
+rules:
+  - MATCH,PROXY

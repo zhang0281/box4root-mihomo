@@ -1,0 +1,8 @@
+# Copy to /data/adb/box/scripts/webdav.conf (chmod 600, owned by root:root)
+# Or configure directly inside the KSUWebUI Control Center.
+WEBDAV_URL='https://dav.jianguoyun.com/dav/FlClash/backup.zip'
+WEBDAV_USER='your-account@example.com'
+WEBDAV_PASS='your-app-password'
+# Leave empty to auto-detect currentProfileId from FlClash backup.zip,
+# or specify a filename such as 'profile.yaml'.
+WEBDAV_PROFILE=''

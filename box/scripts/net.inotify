@@ -1,0 +1,10 @@
+#!/system/bin/sh
+events=$1
+scripts=$(realpath "$0")
+scripts_dir=$(dirname "${scripts}")
+
+if [ "${events}" = "w" ] || [ "${events}" = "c" ] || [ "${events}" = "n" ]; then
+  if iptables -w 100 -t mangle -L LOCAL_IP_V4 -n >/dev/null 2>&1; then
+    "${scripts_dir}/box.tproxy" refresh_ip >/dev/null 2>&1
+  fi
+fi
