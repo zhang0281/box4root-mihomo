@@ -1,5 +1,11 @@
 # Changelog
 
+## v5.2.2 (2026-12-30)
+
+### 透明代理网络延迟与 IPv6 DNS 修复
+- **修复 IPv6 DNS 劫持 2.5 秒超时问题**：在 `box.tproxy` 中移除与 Android `netd` 链路本地地址（`fe80::1%wlan0`）不兼容的 `ip6tables -t nat REDIRECT`，改用 `BOX_DNS6_BLOCK` 立即返回 `icmp6-port-unreachable` / `tcp-reset`（放行 Mihomo 与黑名单应用），让系统 20ms 内回退至 IPv4 `:7874` 并继续返回完整 IPv4+IPv6 双栈解析结果。
+- **修复 `DIVERT` 规则波及普通直连/黑名单 TCP 回包的问题**：将 `PREROUTING` 中的 `DIVERT` 严格限定在 `-i lo` 与热点 AP 接口，不再对 `wlan0` / `rmnet` 普通入站 TCP 流量错误打标。
+
 ## v5.2.1 (2026-12-30)
 
 ### 升级保护与控制台增强

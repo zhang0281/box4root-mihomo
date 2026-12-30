@@ -208,12 +208,17 @@ start_tproxy() {
 
   ${iptables} -t mangle -I OUTPUT -j BOX_LOCAL
 
-  # TCP socket optimization
+  # TCP socket optimization scoped strictly to loopback (and hotspot APs) so external
+  # wlan0/rmnet direct/blacklisted sockets are NEVER diverted into table 2024
   ${iptables} -t mangle -N DIVERT 2>/dev/null || true
   ${iptables} -t mangle -F DIVERT
   ${iptables} -t mangle -A DIVERT -j MARK --set-xmark ${mark_id}
   ${iptables} -t mangle -A DIVERT -j ACCEPT
-  ${iptables} -t mangle -I PREROUTING -p tcp -m socket -j DIVERT
+  ${iptables} -t mangle -I PREROUTING -i lo -p tcp -m socket -j DIVERT
+  for ap in "${ap_list[@]}"; do
+    [ -n "${ap}" ] || continue
+    ${iptables} -t mangle -I PREROUTING -i "${ap}" -p tcp -m socket -j DIVERT
+  done
 
   # Loopback guard on tproxy_port
   if [ "${is_v6}" = "1" ]; then
@@ -222,9 +227,23 @@ start_tproxy() {
     ${iptables} -A OUTPUT -d 127.0.0.1 -p tcp -m owner --uid-owner ${box_user} --gid-owner ${box_group} --dport ${tproxy_port} -j REJECT
   fi
 
-  # DNS hijack via nat REDIRECT (IPv4 + IPv6)
+  # DNS hijack:
+  # - IPv4: nat REDIRECT to mihomo :7874 (fast ~5ms, returns both A & AAAA records)
+  # - IPv6: fast-REJECT port 53 (ip6tables nat REDIRECT breaks Android netd fe80::1%wlan0 link-local replies -> 2.5s timeout!)
   if [ "${mihome_dns_forward}" = "true" ]; then
-    if ${iptables} -t nat -L -n >/dev/null 2>&1; then
+    if [ "${is_v6}" = "1" ]; then
+      ${iptables} -N BOX_DNS6_BLOCK 2>/dev/null || true
+      ${iptables} -F BOX_DNS6_BLOCK
+      ${iptables} -A BOX_DNS6_BLOCK -m owner --uid-owner ${box_user} --gid-owner ${box_group} -j RETURN
+      if [ "${proxy_mode}" = "blacklist" ]; then
+        for appid in ${uid_list}; do
+          ${iptables} -A BOX_DNS6_BLOCK -m owner --uid-owner ${appid} -j RETURN
+        done
+      fi
+      ${iptables} -A BOX_DNS6_BLOCK -p udp --dport 53 -j REJECT --reject-with icmp6-port-unreachable
+      ${iptables} -A BOX_DNS6_BLOCK -p tcp --dport 53 -j REJECT --reject-with tcp-reset
+      ${iptables} -I OUTPUT -j BOX_DNS6_BLOCK
+    elif ${iptables} -t nat -L -n >/dev/null 2>&1; then
       ${iptables} -t nat -N CLASH_DNS_EXTERNAL 2>/dev/null || true
       ${iptables} -t nat -F CLASH_DNS_EXTERNAL
       ${iptables} -t nat -A CLASH_DNS_EXTERNAL -p udp --dport 53 -j REDIRECT --to-ports ${clash_dns_port}
@@ -256,6 +275,12 @@ stop_tproxy_family() {
   fi
 
   while ${iptables} -t mangle -D PREROUTING -j BOX_EXTERNAL 2>/dev/null; do :; done
+  while ${iptables} -t mangle -D PREROUTING -i lo -p tcp -m socket -j DIVERT 2>/dev/null; do :; done
+  for ap in "${ap_list[@]}"; do
+    [ -n "${ap}" ] || continue
+    while ${iptables} -t mangle -D PREROUTING -i "${ap}" -p tcp -m socket -j DIVERT 2>/dev/null; do :; done
+  done
+  while ${iptables} -t mangle -D PREROUTING -p tcp -m socket --transparent -j DIVERT 2>/dev/null; do :; done
   while ${iptables} -t mangle -D PREROUTING -p tcp -m socket -j DIVERT 2>/dev/null; do :; done
   while ${iptables} -t mangle -D OUTPUT -j BOX_LOCAL 2>/dev/null; do :; done
 
@@ -269,6 +294,9 @@ stop_tproxy_family() {
   if [ "${is_v6}" = "1" ]; then
     ${iptables} -t mangle -F LOCAL_IP_V6 2>/dev/null || true
     ${iptables} -t mangle -X LOCAL_IP_V6 2>/dev/null || true
+    while ${iptables} -D OUTPUT -j BOX_DNS6_BLOCK 2>/dev/null; do :; done
+    ${iptables} -F BOX_DNS6_BLOCK 2>/dev/null || true
+    ${iptables} -X BOX_DNS6_BLOCK 2>/dev/null || true
     while ${iptables} -D OUTPUT -d ::1 -p tcp -m owner --uid-owner 0 --gid-owner 3005 --dport ${tproxy_port} -j REJECT 2>/dev/null; do :; done
   else
     ${iptables} -t mangle -F LOCAL_IP_V4 2>/dev/null || true
