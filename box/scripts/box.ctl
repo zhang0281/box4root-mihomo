@@ -64,13 +64,17 @@ print_info() {
   core_ver=$("${bin_path}" -v 2>/dev/null | head -n 1 | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+[^ ]*' | head -n 1)
   ui_ver=""
   [ -f "${box_path}/mihomo/ui/.version" ] && ui_ver=$(cat "${box_path}/mihomo/ui/.version" 2>/dev/null | tr -d '\r\n ')
+  mod_ver=""
+  if [ -f "/data/adb/modules/box_for_root/module.prop" ]; then
+    mod_ver=$(awk -F= '/^version=/{print $2; exit}' /data/adb/modules/box_for_root/module.prop 2>/dev/null | tr -d '\r\n ')
+  fi
   [ -x "${bin_path}.bak" ] && has_bak=true
 
-  printf '{"running":%s,"pid":%s,"rss":"%s","uptime":"%s","tproxy":%s,"ipv6":"%s","port":9090,"secret":"%s","proxyMode":"%s","pkgCount":%d,"webdavReady":%s,"davHost":"%s","autostart":%s,"lastSync":"%s","coreVer":"%s","uiVer":"%s","hasCoreBak":%s}\n' \
+  printf '{"running":%s,"pid":%s,"rss":"%s","uptime":"%s","tproxy":%s,"ipv6":"%s","port":9090,"secret":"%s","proxyMode":"%s","pkgCount":%d,"webdavReady":%s,"davHost":"%s","autostart":%s,"lastSync":"%s","coreVer":"%s","uiVer":"%s","moduleVer":"%s","hasCoreBak":%s}\n' \
     "${running}" "${pid}" "$(json_escape "${rss}")" "$(json_escape "${uptime}")" "${tproxy}" "${ipv6}" \
     "$(json_escape "${secret}")" "$(json_escape "${proxy_mode}")" "${#packages_list[@]}" \
     "${has_dav}" "$(json_escape "${dav_host}")" "${autostart}" "$(json_escape "${last_sync}")" \
-    "$(json_escape "${core_ver}")" "$(json_escape "${ui_ver}")" "${has_bak}"
+    "$(json_escape "${core_ver}")" "$(json_escape "${ui_ver}")" "$(json_escape "${mod_ver}")" "${has_bak}"
 }
 
 check_updates_parallel() {
@@ -133,7 +137,21 @@ print_logs() {
   local f=""
   case "${kind}" in
     mihomo) f="${run_path}/mihomo.log" ;;
-    run)    f="${run_path}/run.log" ;;
+    run)
+      local out=""
+      if [ -f "${run_path}/run.log" ] && [ -s "${run_path}/run.log" ]; then
+        tail -n 60 "${run_path}/run.log"
+        out="1"
+      fi
+      if [ -f "${run_path}/error_mihomo.log" ] && [ -s "${run_path}/error_mihomo.log" ]; then
+        [ -n "${out}" ] && echo ""
+        echo "=== error_mihomo.log ==="
+        tail -n 40 "${run_path}/error_mihomo.log"
+        out="1"
+      fi
+      [ -z "${out}" ] && echo "(暂无启动或错误日志)"
+      return 0
+      ;;
     sync)   f="${run_path}/sync_check.log" ;;
     error)  f="${run_path}/error_mihomo.log" ;;
     *)      f="${run_path}/mihomo.log" ;;
@@ -143,6 +161,89 @@ print_logs() {
   else
     echo "(暂无日志内容: ${f})"
   fi
+}
+
+_probe_url() {
+  local extra_flags="$1" url="$2" out_file="$3" cfg_file="${4:-}"
+  local res code t_sec ms
+  if [ -n "${cfg_file}" ] && [ -f "${cfg_file}" ]; then
+    res=$(curl -sS -K "${cfg_file}" ${extra_flags} --connect-timeout 4 --max-time 6 -o /dev/null -w "%{http_code} %{time_total}" "${url}" 2>/dev/null || echo "000 0")
+  else
+    res=$(curl -sS ${extra_flags} --connect-timeout 4 --max-time 6 -o /dev/null -w "%{http_code} %{time_total}" "${url}" 2>/dev/null || echo "000 0")
+  fi
+  code=$(printf '%s' "${res}" | awk '{print $1}')
+  t_sec=$(printf '%s' "${res}" | awk '{print $2}')
+  ms=$(awk -v s="${t_sec:-0}" 'BEGIN{printf "%d", s*1000}')
+  if [ "${code}" = "200" ] || [ "${code}" = "204" ] || [ "${code}" = "301" ] || [ "${code}" = "302" ]; then
+    printf '{"ok":true,"code":%s,"ms":%s}' "${code}" "${ms}" > "${out_file}"
+  else
+    printf '{"ok":false,"code":%s,"ms":%s}' "${code:-0}" "${ms:-0}" > "${out_file}"
+  fi
+}
+
+test_network() {
+  mkdir -p "${run_path}"
+  local f_api="${run_path}/net_api.$$"
+  local f_cn="${run_path}/net_cn.$$"
+  local f_proxy="${run_path}/net_proxy.$$"
+  local f_v6="${run_path}/net_v6.$$"
+  local f_cfg="${run_path}/net_apicfg.$$"
+
+  local secret=""
+  if [ -f "${DST}" ]; then
+    secret=$(awk '/^secret:[ \t]*/ {v=$0; sub(/^secret:[ \t]*/, "", v); gsub(/["'\'' \t\r]/, "", v); print v; exit}' "${DST}")
+  fi
+  if [ -n "${secret}" ]; then
+    umask 077
+    printf 'header = "Authorization: Bearer %s"\n' "$(printf '%s' "${secret}" | sed 's/\\/\\\\/g; s/"/\\"/g')" > "${f_cfg}"
+    chmod 600 "${f_cfg}"
+  fi
+
+  _probe_url "-4" "http://127.0.0.1:9090/version" "${f_api}" "${f_cfg}" &
+  local p1=$!
+  _probe_url "-4" "https://connect.rom.miui.com/generate_204" "${f_cn}" &
+  local p2=$!
+  _probe_url "-4" "https://www.gstatic.com/generate_204" "${f_proxy}" &
+  local p3=$!
+  local p4=""
+  if [ "${ipv6}" = "enable" ]; then
+    _probe_url "-6" "https://ipv6.baidu.com" "${f_v6}" &
+    p4=$!
+  else
+    printf '{"ok":false,"code":0,"ms":0,"disabled":true}' > "${f_v6}"
+  fi
+
+  wait ${p1} ${p2} ${p3} ${p4} 2>/dev/null || true
+  local j_api j_cn j_proxy j_v6
+  j_api=$(cat "${f_api}" 2>/dev/null); [ -z "${j_api}" ] && j_api='{"ok":false,"code":0,"ms":0}'
+  j_cn=$(cat "${f_cn}" 2>/dev/null); [ -z "${j_cn}" ] && j_cn='{"ok":false,"code":0,"ms":0}'
+  j_proxy=$(cat "${f_proxy}" 2>/dev/null); [ -z "${j_proxy}" ] && j_proxy='{"ok":false,"code":0,"ms":0}'
+  j_v6=$(cat "${f_v6}" 2>/dev/null); [ -z "${j_v6}" ] && j_v6='{"ok":false,"code":0,"ms":0}'
+  rm -f "${f_api}" "${f_cn}" "${f_proxy}" "${f_v6}" "${f_cfg}"
+
+  printf '{"api":%s,"cn":%s,"proxy":%s,"ipv6":%s}\n' "${j_api}" "${j_cn}" "${j_proxy}" "${j_v6}"
+}
+
+set_ipv6_mode() {
+  local want="$1"
+  local val=""
+  case "${want}" in
+    on|enable|true)   val="enable" ;;
+    off|disable|false) val="disable" ;;
+    *)
+      echo "${ipv6}"
+      return 0
+      ;;
+  esac
+  if grep -q '^ipv6=' "${scripts_dir}/box.config"; then
+    sed -i "s/^ipv6=.*/ipv6=\"${val}\"/" "${scripts_dir}/box.config"
+  else
+    printf '\nipv6="%s"\n' "${val}" >> "${scripts_dir}/box.config"
+  fi
+  if is_running && is_tproxy_on; then
+    "${scripts_dir}/box.tproxy" renew >/dev/null 2>&1 || true
+  fi
+  echo "OK|ipv6=${val}"
 }
 
 # Pure POSIX + gzip -n DEFLATE ZIP builder (zero dependency on zip/python)
@@ -391,6 +492,8 @@ case "$1" in
   packages)      print_packages ;;
   logs)          print_logs "$2" ;;
   export_logs)   export_logs_zip ;;
+  test_net)      test_network ;;
+  ipv6)          set_ipv6_mode "$2" ;;
   autostart)
     if [ "$2" = "on" ]; then
       rm -f "${box_path}/manual"
@@ -432,7 +535,7 @@ case "$1" in
     echo "tproxy: $(${scripts_dir}/box.tproxy status)"
     ;;
   *)
-    echo "usage: $0 {info|check_updates|packages|logs|export_logs|autostart|status|start|stop|toggle|restart|sync|sync_local|update_core|update_ui|renew|webdav_get|webdav_set_b64}"
+    echo "usage: $0 {info|check_updates|packages|logs|export_logs|test_net|ipv6|autostart|status|start|stop|toggle|restart|sync|sync_local|update_core|update_ui|renew|webdav_get|webdav_set_b64}"
     exit 1
     ;;
 esac

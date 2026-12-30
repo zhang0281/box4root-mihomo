@@ -586,6 +586,35 @@
     .log-export-receipt.show { display: block; }
     .log-export-receipt.ok { background: var(--ok-bg); color: var(--ok-fg); }
     .log-export-receipt.err { background: var(--err-bg); color: var(--err-fg); }
+    .net-check-list {
+      border: 1px solid var(--hairline);
+      border-radius: var(--radius-md);
+      background-color: rgb(var(--mdui-color-surface-container-lowest));
+      overflow: hidden;
+    }
+    .net-row {
+      padding: 11px 12px;
+      border-bottom: 1px solid var(--hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .net-row:last-child { border-bottom: 0; }
+    .net-row-left { min-width: 0; }
+    .net-row-name { font-size: 14px; font-weight: 600; }
+    .net-row-sub {
+      font-size: 11px;
+      color: rgb(var(--mdui-color-on-surface-variant));
+      margin-top: 2px;
+    }
+    .app-footer {
+      text-align: center;
+      font-size: 12px;
+      color: rgb(var(--mdui-color-on-surface-variant));
+      padding: 4px 0 8px;
+      opacity: 0.8;
+    }
     .danger-btn {
       --mdui-color-primary: var(--mdui-color-error);
     }
@@ -708,6 +737,12 @@
                 </mdui-list-item>
                 <mdui-divider></mdui-divider>
 
+                <mdui-list-item nonclickable headline="IPv6 透明代理">
+                  <span slot="description">启用 IPv6 TProxy 与 DNS 劫持</span>
+                  <mdui-switch slot="end-icon" id="ipv6Switch" aria-label="IPv6 透明代理开关"></mdui-switch>
+                </mdui-list-item>
+                <mdui-divider></mdui-divider>
+
                 <mdui-list-item nonclickable headline="开机自动启动">
                   <span slot="description">重启解锁屏幕后自动拉起透明代理</span>
                   <mdui-switch slot="end-icon" id="autoSwitch" aria-label="开机自动启动"></mdui-switch>
@@ -787,6 +822,10 @@
               </div>
               <mdui-divider></mdui-divider>
               <mdui-list>
+                <mdui-list-item clickable headline="网络连通性检测" description="一键实测 API、国内直连、海外代理与 IPv6" onclick="openNetDialog()">
+                  <svg slot="end-icon" class="icon-svg" viewBox="0 0 24 24"><path d="M8.59 16.59 13.17 12 8.59 7.41 10 6l6 6-6 6z"/></svg>
+                </mdui-list-item>
+                <mdui-divider></mdui-divider>
                 <mdui-list-item clickable headline="运行日志与导出" description="查看 Mihomo / 启动 / 校验日志并导出 ZIP" onclick="openLogsDialog()">
                   <svg slot="end-icon" class="icon-svg" viewBox="0 0 24 24"><path d="M8.59 16.59 13.17 12 8.59 7.41 10 6l6 6-6 6z"/></svg>
                 </mdui-list-item>
@@ -797,6 +836,8 @@
               </mdui-list>
             </mdui-card>
           </div>
+
+          <div id="appFooter" class="app-footer tabular">Box4Root · KernelSU TProxy</div>
 
         </div>
       </div>
@@ -846,6 +887,45 @@
     <mdui-button slot="action" variant="text" onclick="loadLogs(currentLogKind)">刷新</mdui-button>
     <mdui-button slot="action" variant="tonal" id="btnExportZip" onclick="exportLogsZip()">导出 ZIP</mdui-button>
     <mdui-button slot="action" variant="filled" onclick="document.getElementById('logDialog').open = false">关闭</mdui-button>
+  </mdui-dialog>
+
+  <!-- Dialog 4: Network Connectivity Check -->
+  <mdui-dialog id="netDialog" headline="网络连通性检测" close-on-overlay-click>
+    <div class="dialog-form">
+      <p class="dialog-hint">通过当前透明代理链路并行测试四项连通状态与耗时。</p>
+      <div class="net-check-list tabular">
+        <div class="net-row">
+          <div class="net-row-left">
+            <div class="net-row-name">Mihomo 面板 API</div>
+            <div class="net-row-sub mono">127.0.0.1:9090/version</div>
+          </div>
+          <span id="netApiPill" class="pill pill-neutral">待检测</span>
+        </div>
+        <div class="net-row">
+          <div class="net-row-left">
+            <div class="net-row-name">国内直连（IPv4）</div>
+            <div class="net-row-sub mono">connect.rom.miui.com</div>
+          </div>
+          <span id="netCnPill" class="pill pill-neutral">待检测</span>
+        </div>
+        <div class="net-row">
+          <div class="net-row-left">
+            <div class="net-row-name">海外代理（IPv4）</div>
+            <div class="net-row-sub mono">www.gstatic.com/generate_204</div>
+          </div>
+          <span id="netProxyPill" class="pill pill-neutral">待检测</span>
+        </div>
+        <div class="net-row">
+          <div class="net-row-left">
+            <div class="net-row-name">IPv6 链路</div>
+            <div class="net-row-sub mono">ipv6.baidu.com</div>
+          </div>
+          <span id="netV6Pill" class="pill pill-neutral">待检测</span>
+        </div>
+      </div>
+    </div>
+    <mdui-button slot="action" variant="tonal" id="btnNetRetest" onclick="runNetTest()">重新检测</mdui-button>
+    <mdui-button slot="action" variant="filled" onclick="document.getElementById('netDialog').open = false">关闭</mdui-button>
   </mdui-dialog>
 
   <script>
@@ -1058,7 +1138,7 @@
     function setBusy(flag) {
       busy = flag;
       [
-        "mainSwitch", "autoSwitch", "btnRestart", "btnRenew", "btnSyncNow",
+        "mainSwitch", "ipv6Switch", "autoSwitch", "btnRestart", "btnRenew", "btnSyncNow",
         "btnStartEmpty", "btnCheckUpdates", "btnCorePrimary", "btnCoreReinstall",
         "btnCoreRollback", "btnUiPrimary", "btnUiReinstall"
       ].forEach((id) => {
@@ -1125,6 +1205,7 @@
       const heroTitle = document.getElementById("heroTitle");
       const heroSub = document.getElementById("heroSub");
       const mainSw = document.getElementById("mainSwitch");
+      const ipv6Sw = document.getElementById("ipv6Switch");
       const autoSw = document.getElementById("autoSwitch");
       const overlay = document.getElementById("stoppedOverlay");
       const iframe = document.getElementById("zb");
@@ -1146,8 +1227,16 @@
 
       syncingState = true;
       mainSw.checked = fullOn;
+      if (ipv6Sw) ipv6Sw.checked = info.ipv6 === "enable";
       autoSw.checked = info.autostart !== false;
       syncingState = false;
+
+      const footer = document.getElementById("appFooter");
+      if (footer) {
+        footer.textContent = info.moduleVer
+          ? `Box4Root ${info.moduleVer} · KernelSU TProxy`
+          : "Box4Root · KernelSU TProxy";
+      }
 
       document.getElementById("metRss").textContent = info.rss || (info.running ? "--" : "0 MB");
       document.getElementById("metStack").textContent = info.ipv6 === "enable" ? "IPv4 + v6" : "仅 IPv4";
@@ -1319,6 +1408,67 @@
       setBusy(false);
       notify(res.errno === 0 ? "TProxy 规则已刷新" : ("刷新失败: " + (res.stderr || res.stdout).slice(0, 80)));
       await refreshInfo(false);
+    }
+
+    async function setIpv6Enabled(enabled) {
+      setBusy(true);
+      notify(enabled ? "正在开启 IPv6 透明代理并刷新规则..." : "正在关闭 IPv6 透明代理并刷新规则...");
+      await nextPaint();
+      const res = await ksuExec(`/data/adb/box/scripts/box.ctl ipv6 ${enabled ? "on" : "off"}`);
+      setBusy(false);
+      if (res.errno === 0) {
+        notify(enabled ? "已开启 IPv6 透明代理" : "已关闭 IPv6 透明代理");
+      } else {
+        notify("切换 IPv6 失败");
+      }
+      await refreshInfo(false);
+    }
+
+    async function openNetDialog() {
+      document.getElementById("netDialog").open = true;
+      await runNetTest();
+    }
+
+    function setNetPill(id, item) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      if (!item) {
+        el.className = "pill pill-neutral";
+        el.textContent = "检测中...";
+        return;
+      }
+      if (item.disabled) {
+        el.className = "pill pill-neutral";
+        el.textContent = "已关闭";
+      } else if (item.ok) {
+        el.className = "pill pill-ok";
+        el.textContent = `${item.ms} ms`;
+      } else {
+        el.className = "pill pill-err";
+        el.textContent = item.code ? `HTTP ${item.code}` : "超时/不通";
+      }
+    }
+
+    async function runNetTest() {
+      const btn = document.getElementById("btnNetRetest");
+      if (btn) btn.disabled = true;
+      ["netApiPill", "netCnPill", "netProxyPill", "netV6Pill"].forEach((id) => setNetPill(id, null));
+      await nextPaint();
+      const res = await ksuExec("/data/adb/box/scripts/box.ctl test_net");
+      if (btn) btn.disabled = false;
+      if (res.errno === 0 && res.stdout.trim()) {
+        try {
+          const d = JSON.parse(res.stdout.trim());
+          setNetPill("netApiPill", d.api);
+          setNetPill("netCnPill", d.cn);
+          setNetPill("netProxyPill", d.proxy);
+          setNetPill("netV6Pill", d.ipv6);
+          return;
+        } catch (e) {}
+      }
+      ["netApiPill", "netCnPill", "netProxyPill", "netV6Pill"].forEach((id) =>
+        setNetPill(id, { ok: false, code: 0, ms: 0 })
+      );
     }
 
     async function setAutostart(enabled) {
@@ -1744,6 +1894,10 @@
     document.getElementById("mainSwitch").addEventListener("change", (e) => {
       if (syncingState || busy) return;
       setServiceRunning(!!e.target.checked);
+    });
+    document.getElementById("ipv6Switch").addEventListener("change", (e) => {
+      if (syncingState || busy) return;
+      setIpv6Enabled(!!e.target.checked);
     });
     document.getElementById("autoSwitch").addEventListener("change", (e) => {
       if (syncingState || busy) return;

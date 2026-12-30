@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# KernelSU / Magisk Module Installation Script for Box4Root (Mihomo + Zashboard)
+# KernelSU / Magisk Module Installation & Upgrade Script for Box4Root (Mihomo + Zashboard)
 
 SKIPUNZIP=0
 
@@ -8,8 +8,9 @@ SCRIPTS_DIR="${BOX_DIR}/scripts"
 MIHOMO_DIR="${BOX_DIR}/mihomo"
 BIN_DIR="${BOX_DIR}/bin"
 RUN_DIR="${BOX_DIR}/run"
+OLD_MOD_DIR="/data/adb/modules/box_for_root"
 
-ui_print "- Installing Box4Root (Mihomo + Zashboard)..."
+ui_print "- Installing / Upgrading Box4Root (Mihomo + Zashboard)..."
 
 mkdir -p "${SCRIPTS_DIR}" "${MIHOMO_DIR}" "${BIN_DIR}" "${RUN_DIR}" "${MODPATH}/webroot/zashboard"
 
@@ -44,6 +45,16 @@ if [ -f "${MODPATH}/box/mihomo/config.example.yaml" ]; then
   chmod 0644 "${MIHOMO_DIR}/config.example.yaml"
 fi
 
+# Preserve existing offline Zashboard UI across KernelSU/Magisk module updates!
+if [ -f "${OLD_MOD_DIR}/webroot/zashboard/index.html" ]; then
+  cp -af "${OLD_MOD_DIR}/webroot/zashboard/." "${MODPATH}/webroot/zashboard/"
+  ui_print "- Preserved existing Zashboard UI from previous module"
+elif [ -f "${MIHOMO_DIR}/ui/index.html" ]; then
+  cp -af "${MIHOMO_DIR}/ui/." "${MODPATH}/webroot/zashboard/"
+  sed -i 's|<script id="vite-plugin-pwa:register-sw" src="./registerSW.js"></script>||g' "${MODPATH}/webroot/zashboard/index.html" 2>/dev/null || true
+  ui_print "- Restored Zashboard UI from /data/adb/box/mihomo/ui"
+fi
+
 # Clean staging copy inside module dir
 rm -rf "${MODPATH}/box"
 
@@ -53,6 +64,8 @@ chown -R root:root "${MODPATH}/webroot"
 chown -R root:net_admin "${MIHOMO_DIR}" "${RUN_DIR}" 2>/dev/null || true
 
 ui_print "- Installation complete!"
-ui_print "- Open KSUWebUI -> Control Center to:"
-ui_print "  1) Download/update Mihomo core & Zashboard UI"
-ui_print "  2) Configure WebDAV sync (supports FlClash backup.zip or raw YAML)"
+if [ ! -x "${BIN_DIR}/mihomo" ]; then
+  ui_print "- Next: Open KSUWebUI -> Control Center to download Mihomo core & Zashboard UI"
+else
+  ui_print "- Preserved existing Mihomo core, configs & WebDAV credentials. Reboot to apply."
+fi
