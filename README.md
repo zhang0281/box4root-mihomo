@@ -71,7 +71,11 @@ chmod +x pack.sh
 
 `--push` 仅更新脚本与 `webroot` 界面，**不会覆盖**手机上已有的 `box.config`、`webdav.conf`、`config.yaml` 与 `zashboard/`。
 
-### 3. 首次启用步骤
+### 3. 在线更新（KernelSU / Magisk / APatch）
+
+模块已在 `module.prop` 中配置原生 `updateJson`，后续发布新版本 Release 时，KernelSU / Magisk / APatch 管理器会自动检测并显示「更新」按钮，刷入更新时会自动保留手机上已有的 `box.config`、`webdav.conf`、`config.yaml`、Mihomo 内核与 Zashboard 面板。
+
+### 4. 首次启用步骤
 
 1. 打开 **KSUWebUI**，点击 `Box4Root (Mihomo + Zashboard)`，切换到顶部 **控制台**。
 2. 在「内核与面板更新」卡片分别下载最新 **Mihomo 内核** 与 **Zashboard 面板**。

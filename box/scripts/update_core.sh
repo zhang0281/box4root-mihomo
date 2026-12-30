@@ -81,14 +81,6 @@ cleanup() {
 }
 trap cleanup EXIT
 
-update_module_prop_ver() {
-  local ver="$1"
-  local prop="/data/adb/modules/box_for_root/module.prop"
-  if [ -f "${prop}" ] && [ -n "${ver}" ]; then
-    sed -i "s/^version=.*/version=v5.2-mihomo-${ver#v}/" "${prop}" 2>/dev/null || true
-  fi
-}
-
 if [ "${ROLLBACK}" = "1" ]; then
   BAK="${bin_path}.bak"
   if [ ! -x "${BAK}" ]; then
@@ -104,7 +96,6 @@ if [ "${ROLLBACK}" = "1" ]; then
   chmod 0755 "${bin_path}"
   if "${scripts_dir}/box.service" start >/dev/null 2>&1; then
     [ "${WAS_TPROXY}" = "1" ] && "${scripts_dir}/box.tproxy" enable >/dev/null 2>&1
-    update_module_prop_ver "${BAK_VER}"
     echo "OK|已回滚到 Mihomo ${BAK_VER:-backup} 并重启成功"
     exit 0
   else
@@ -188,5 +179,4 @@ if [ "${WAS_RUNNING}" = "1" ]; then
   fi
 fi
 
-update_module_prop_ver "${NEW_VER}"
 echo "OK|Mihomo 内核已更新: ${CUR_VER:-unknown} -> ${NEW_VER}"

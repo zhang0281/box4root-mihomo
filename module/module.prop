@@ -2,5 +2,6 @@ id=box_for_root
 name=Box4Root (Mihomo + Zashboard)
 version=v5.2.0
 versionCode=2026123002
-author=box4root-mihomo
+author=zhang0281
 description=KernelSU / Magisk Mihomo Root TProxy (IPv4+IPv6, Multi-User Dual-App Blacklist, WebDAV Sync) with Offline Material Design 3 KSUWebUI & Zashboard.
+updateJson=https://raw.githubusercontent.com/zhang0281/box4root-mihomo/main/update.json
